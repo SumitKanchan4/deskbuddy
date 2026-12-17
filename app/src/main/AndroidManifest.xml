@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-
     <!-- Needed since Android 11 so TextToSpeech can find the installed engine. -->
     <queries>
         <intent>
@@ -11,7 +9,9 @@
     </queries>
 
     <application
-        android:icon="@android:drawable/sym_def_app_icon"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
         android:label="DeskBuddy"
         android:theme="@android:style/Theme.DeviceDefault">
 
@@ -24,15 +24,20 @@
             </intent-filter>
         </activity>
 
+        <!-- PNG icon: the system screen saver switcher fails to decode XML icons. -->
         <service
             android:name=".BuddyDream"
             android:exported="true"
+            android:icon="@drawable/ic_pip_dream"
             android:label="DeskBuddy"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <meta-data
+                android:name="android.service.dream"
+                android:resource="@xml/dream_info" />
         </service>
     </application>
 </manifest>

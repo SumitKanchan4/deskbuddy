@@ -11,7 +11,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Setup screen: mic permission and a shortcut to the screen saver settings. */
+/** Setup screen: a shortcut to the screen saver settings, plus the mic test permission in debug builds. */
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
@@ -24,8 +24,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
             addView(status)
-            addView(Button(context).apply {
-                text = "Allow microphone"
+            if (BuildConfig.DEBUG) addView(Button(context).apply {
+                text = "Allow microphone (mic test)"
                 setOnClickListener { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
             })
             addView(Button(context).apply {
@@ -48,9 +48,12 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        status.text = "$BUDDY_NAME keeps you company as your screen saver while the phone charges.\n\n" +
-            "Choose DeskBuddy in screen saver settings and set it to start while charging.\n\n" +
-            "Microphone: ${if (mic) "allowed (used only for the on-device mic test)" else "not allowed yet"}\n"
+        var text = "$BUDDY_NAME keeps you company as your screen saver while the phone charges.\n\n" +
+            "Choose DeskBuddy in screen saver settings and set it to start while charging.\n"
+        if (BuildConfig.DEBUG) {
+            val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            text += "\nMic test (debug builds only): ${if (mic) "allowed" else "not allowed yet"}\n"
+        }
+        status.text = text
     }
 }
