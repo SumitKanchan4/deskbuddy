@@ -5,14 +5,18 @@ plugins {
 
 android {
     namespace = "app.deskbuddy"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.deskbuddy"
         minSdk = 33
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

@@ -8,7 +8,7 @@ import android.speech.tts.TextToSpeech
 import android.util.Log
 import java.time.LocalTime
 
-/** The screen saver: shows Pip, greets you once, and runs the mic test. */
+/** The screen saver: shows Pip, greets you once, and runs the mic test in debug builds. */
 class BuddyDream : DreamService() {
 
     private lateinit var face: FaceView
@@ -38,7 +38,8 @@ class BuddyDream : DreamService() {
                 Log.w("DeskBuddy", "TTS init failed: $status")
             }
         }
-        mic = MicProbe(this) { level, status -> face.post { face.setMic(level, status) } }.also { it.start() }
+        // Phase 1 mic test: debug builds only, until Phase 2 adds real listening.
+        if (BuildConfig.DEBUG) mic = MicProbe(this) { level, status -> face.post { face.setMic(level, status) } }.also { it.start() }
     }
 
     override fun onDreamingStopped() {
