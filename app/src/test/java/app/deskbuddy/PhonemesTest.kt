@@ -11,7 +11,7 @@ class PhonemesTest {
         sequenceOf(
             "minute m ˈ ɪ n ə t", "degree d ə ɡ ɹ ˈ i", "cat k ˈ æ t", "box b ˈ ɑ k s", "walk w ˈ ɔ k",
             "want w ˈ ɑ n t", "play p l ˈ A", "make m ˈ A k", "stop s t ˈ ɑ p", "city s ˈ ɪ ɾ i",
-            "mom m ˈ ɑ m", "desk d ˈ ɛ s k", "buddy b ˈ ʌ d i", "pip p ˈ ɪ p", "here h ˈ ɪ ɹ",
+            "mom m ˈ ɑ m", "desk d ˈ ɛ s k", "buddy b ˈ ʌ d i", "wall w ˈ ɔ l", "here h ˈ ɪ ɹ",
             "good ɡ ˈ ʊ d", "morning m ˈ ɔ ɹ n ɪ ŋ", "it's ɪ t s", "quick k w ˈ ɪ k", "nasa n ˈ æ s ə",
             "bad b ˈ æ d", "the ð i", "am ˈ æ m",
         )
@@ -82,13 +82,20 @@ class PhonemesTest {
     @Test
     fun sentencesSplitAndKeepPunctuation() {
         assertEquals(
-            listOf("ɡˈʊd mˈɔɹnɪŋ!", "pˈɪp hˈɪɹ."),
-            p.sentences("Good morning! Pip here."),
+            listOf("ɡˈʊd mˈɔɹnɪŋ!", "wˈɔli hˈɪɹ."),
+            p.sentences("Good morning! Wall-E here."),
         )
         // Quotes and symbols are dropped, "..." becomes one pause, hyphens become a comma.
-        assertEquals(listOf("pˈɪp, ɡˈʊd…"), p.sentences("\"Pip\" - good..."))
+        assertEquals(listOf("dˈɛsk, ɡˈʊd…"), p.sentences("\"Desk\" - good..."))
         assertEquals(listOf("tˈɛn mˈɪnəts."), Phonemizer(lex + ("ten" to "tˈɛn")).sentences("10 minutes."))
         assertTrue(p.sentences("  ...  ").isEmpty())
+    }
+
+    @Test
+    fun buddyNameSoundsTheSameInBothScripts() {
+        // One word, not "wall" + the letter E.
+        assertEquals(listOf("wˈɔli hˈɪɹ.", "wˈɔli!"), p.sentences("Wall-E here. wall-e!"))
+        assertEquals(listOf("wˈɔli."), p.sentences("वॉली।"))
     }
 
     @Test
@@ -109,7 +116,7 @@ class PhonemesTest {
 
     @Test
     fun unknownSymbolsAreDropped() {
-        val only = "pˈɪɹ ".toSet() // no "h"
-        assertEquals(listOf("pˈɪp ˈɪɹ"), Phonemizer(lex, only).sentences("Pip here"))
+        val only = "dˈɛskɪɹ ".toSet() // no "h"
+        assertEquals(listOf("dˈɛsk ˈɪɹ"), Phonemizer(lex, only).sentences("Desk here"))
     }
 }

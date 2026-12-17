@@ -33,7 +33,7 @@
         <service
             android:name=".BuddyDream"
             android:exported="true"
-            android:icon="@drawable/ic_pip_dream"
+            android:icon="@drawable/ic_buddy_dream"
             android:label="DeskBuddy"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>

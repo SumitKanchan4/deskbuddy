@@ -2,7 +2,10 @@ package app.deskbuddy
 
 import kotlin.math.sqrt
 
-const val BUDDY_NAME = "Pip"
+/** The buddy's name: written in English, written in Hindi, and how its voice says it in both. */
+const val BUDDY_NAME = "Wall-E"
+const val BUDDY_NAME_HINDI = "वॉली"
+const val BUDDY_NAME_SOUND = "wˈɔli"
 
 /** Root-mean-square level of 16-bit PCM, 0.0 (silence) to 1.0 (full scale). */
 fun rms(buf: ShortArray, n: Int): Double {

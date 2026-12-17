@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// sherpa-onnx runs Pip's Kokoro voice. It isn't published to Maven Central, so the build fetches the
+// sherpa-onnx runs Wall-E's Kokoro voice. It isn't published to Maven Central, so the build fetches the
 // release from GitHub into app/libs (not committed) and refuses any file whose SHA-256 differs from the pin.
 // This variant has ONNX Runtime linked in: one 25 MB library for arm64 instead of four totalling 36 MB.
 val sherpaVersion = "2.0.4"

@@ -1,7 +1,7 @@
 package app.deskbuddy
 
 /*
- * Hindi pronunciation for Pip's Kokoro voice. Kokoro's Hindi voices learned from espeak-ng's way of writing
+ * Hindi pronunciation for Wall-E's Kokoro voice. Kokoro's Hindi voices learned from espeak-ng's way of writing
  * Hindi sounds; espeak-ng itself can't ship here (GPL), so these rules write the same symbols.
  * Devanagari mostly spells what is said. The main exceptions are handled: the built-in "a" after each
  * consonant goes silent at the end of a word and between some consonants, nasal marks become nasal vowels

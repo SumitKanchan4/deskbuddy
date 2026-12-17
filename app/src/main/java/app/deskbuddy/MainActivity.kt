@@ -14,7 +14,7 @@ import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Setup screen: Pip's language, a shortcut to the screen saver settings, and the mic test permission in debug builds. */
+/** Setup screen: Wall-E's language, a shortcut to the screen saver settings, and the mic test permission in debug builds. */
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
@@ -32,13 +32,13 @@ class MainActivity : Activity() {
                 textSize = 18f
             })
             addView(RadioGroup(context).apply {
-                val current = pipLanguage(context)
-                for (language in PipLanguage.entries) addView(RadioButton(context).apply {
+                val current = buddyLanguage(context)
+                for (language in BuddyLanguage.entries) addView(RadioButton(context).apply {
                     id = View.generateViewId()
                     text = language.label
                     textSize = 18f
                     isChecked = language == current
-                    setOnCheckedChangeListener { _, checked -> if (checked) setPipLanguage(context, language) }
+                    setOnCheckedChangeListener { _, checked -> if (checked) setBuddyLanguage(context, language) }
                 })
             })
             if (BuildConfig.DEBUG) addView(Button(context).apply {
