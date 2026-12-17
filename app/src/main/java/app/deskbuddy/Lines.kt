@@ -38,12 +38,17 @@ class Lines(
     val focusStop: String,
     val breakStart: String,
     val breakEnd: String,
+    /** Said before every greeting. */
+    private val salutation: String? = null,
 ) {
-    fun greeting(hour: Int) = when (hour) {
-        in 5..11 -> morning
-        in 12..16 -> afternoon
-        in 17..21 -> evening
-        else -> night
+    fun greeting(hour: Int): String {
+        val line = when (hour) {
+            in 5..11 -> morning
+            in 12..16 -> afternoon
+            in 17..21 -> evening
+            else -> night
+        }
+        return if (salutation == null) line else "$salutation $line"
     }
 
     /** A shake reaction, never the same as [previous], so they don't get old. */
@@ -56,10 +61,13 @@ class Lines(
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes + listOf(focusStart, focusStop, breakStart, breakEnd)
 
     companion object {
+        /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
+        const val RADHE_RADHE = "राधे राधे!"
+
         val HINDI = Lines(
-            morning = "सुप्रभात! मैं पिप हूँ।",
-            afternoon = "नमस्ते! मैं पिप हूँ।",
-            evening = "शुभ संध्या! मैं पिप हूँ।",
+            morning = "सुप्रभात, मैं पिप हूँ।",
+            afternoon = "मैं पिप हूँ।",
+            evening = "शुभ संध्या, मैं पिप हूँ।",
             night = "इतनी रात? मैं पिप हूँ, साथ देने के लिए।",
             shakes = listOf(
                 "अरे बाप रे! सब कुछ घूम रहा है!",
@@ -70,12 +78,13 @@ class Lines(
             focusStop = "ठीक है, अभी के लिए बस।",
             breakStart = "अब थोड़ा आराम कर लो। बहुत बढ़िया काम!",
             breakEnd = "आराम ख़त्म! जब तैयार हो, बताना।",
+            salutation = RADHE_RADHE,
         )
 
         val HINGLISH = Lines(
-            morning = "Good morning! मैं पिप हूँ।",
-            afternoon = "Good afternoon! मैं पिप हूँ।",
-            evening = "Good evening! मैं पिप हूँ।",
+            morning = "Good morning, मैं पिप हूँ।",
+            afternoon = "Good afternoon, मैं पिप हूँ।",
+            evening = "Good evening, मैं पिप हूँ।",
             night = "इतनी late night? मैं पिप हूँ, company देने के लिए।",
             shakes = listOf(
                 "Whoa whoa! सब कुछ घूम रहा है!",
@@ -86,6 +95,7 @@ class Lines(
             focusStop = "Okay, focus बंद।",
             breakStart = "Break time! थोड़ा पानी पी लो। Nice work!",
             breakEnd = "Break ख़त्म! जब ready हो, बताना।",
+            salutation = RADHE_RADHE,
         )
 
         val ENGLISH = Lines(
