@@ -275,7 +275,7 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : PipVoice
         const val SPEAKER_AF_HEART = 3
         const val SPEAKER_HF_ALPHA = 31
 
-        /** Pip's voice in every language, chosen by ear in spike S2: Hindi, and English with an Indian accent. */
+        /** Pip's voice in every language, chosen by ear in spike S6: Hindi, and English with an Indian accent. */
         const val PIP_VOICE = SPEAKER_HF_ALPHA
         private const val MAX_FRAMES = 50 * 120 // two minutes of mouth movement
         private const val CACHE_VERSION = 4 // bump when text preparation changes how lines sound
