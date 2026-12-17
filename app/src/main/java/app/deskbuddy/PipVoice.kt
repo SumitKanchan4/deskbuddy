@@ -22,6 +22,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -58,7 +59,7 @@ fun frameLevels(samples: FloatArray, frame: Int): FloatArray = FloatArray(sample
 }
 
 /**
- * Pip's own voice: Kokoro af_heart through sherpa-onnx, fully on the phone.
+ * Pip's own voice: Kokoro through sherpa-onnx, fully on the phone. Speaks Hindi and English text alike.
  * The model files live in the app's private storage, under kokoro/.
  */
 class KokoroVoice(context: Context, private val onFailed: () -> Unit) : PipVoice {
@@ -71,6 +72,9 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : PipVoice
     @Volatile private var engine: OfflineTts? = null
     @Volatile private var phonemizer: Phonemizer? = null
     @Volatile private var turn = 0
+
+    /** Which of Kokoro's 54 voices speaks. */
+    @Volatile var voiceId = PIP_VOICE
     @Volatile private var released = false
 
     private val levels = FloatArray(MAX_FRAMES)
@@ -126,11 +130,14 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : PipVoice
         }
     }
 
-    override fun say(text: String) {
+    override fun say(text: String) = say(text, voiceId)
+
+    /** Speaks [text] in voice [sid], cutting off anything already playing. */
+    fun say(text: String, sid: Int) {
         val t = ++turn
         speaker.execute {
             // An engine error must not take the screen saver down with it.
-            try { speak(text, t) } catch (e: Exception) { Log.e(TAG, "speaking failed", e) }
+            try { speak(text, sid, t) } catch (e: Exception) { Log.e(TAG, "speaking failed", e) }
         }
     }
 
@@ -142,14 +149,15 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : PipVoice
     // Runs after anything already asked to be said, and gives way as soon as Pip is asked to say something else.
     override fun prepare(lines: List<String>) {
         val t = turn
+        val sid = voiceId
         speaker.execute {
             try {
                 for (line in lines) {
                     if (t != turn || released) return@execute
-                    if (cacheFile(line).exists()) continue
+                    if (cacheFile(line, sid).exists()) continue
                     if (!loaded.await(30, TimeUnit.SECONDS)) return@execute
-                    val audio = generate(line, t) {} ?: return@execute
-                    if (t == turn) saveToCache(line, audio)
+                    val audio = generate(line, sid, t) {} ?: return@execute
+                    if (t == turn) saveToCache(line, sid, audio)
                 }
                 Log.i(TAG, "usual lines ready")
             } catch (e: Exception) {
@@ -170,28 +178,28 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : PipVoice
         return if (i < levelCount) levels[i] else 0f
     }
 
-    private fun speak(text: String, t: Int) {
+    private fun speak(text: String, sid: Int, t: Int) {
         if (t != turn || released) return
         silence()
         track.play()
-        val cached = cacheFile(text)
+        val cached = cacheFile(text, sid)
         if (cached.exists()) {
             cached.setLastModified(System.currentTimeMillis()) // recently used lines are the last to be pruned
             runCatching { feed(readPcm(cached), t) }.onFailure { cached.delete() }
             return
         }
         if (!loaded.await(30, TimeUnit.SECONDS)) return
-        val audio = generate(text, t) { feed(it, t) } ?: return
-        if (t == turn) saveToCache(text, audio)
+        val audio = generate(text, sid, t) { feed(it, t) } ?: return
+        if (t == turn) saveToCache(text, sid, audio)
     }
 
     /** Makes the audio for [text], handing each piece to [onChunk] as it comes; null if there is nothing to say. */
-    private fun generate(text: String, t: Int, onChunk: (FloatArray) -> Unit): FloatArray? {
+    private fun generate(text: String, sid: Int, t: Int, onChunk: (FloatArray) -> Unit): FloatArray? {
         val e = engine ?: return null
         val sentences = bundle(phonemizer?.sentences(text).orEmpty())
         if (sentences.isEmpty() || t != turn) return null
         val gen = GenerationConfig(
-            sid = SPEAKER_AF_HEART,
+            sid = sid,
             phonemeCodepoints = sentences.map { it.codePoints().toArray() }.toTypedArray(),
         )
         val audio = e.generateWithConfigAndCallback(text, gen) { chunk ->
@@ -200,9 +208,9 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : PipVoice
         return audio.samples.takeIf { it.isNotEmpty() }
     }
 
-    private fun saveToCache(text: String, samples: FloatArray) {
+    private fun saveToCache(text: String, sid: Int, samples: FloatArray) {
         if (text.length > CACHE_MAX_CHARS) return
-        runCatching { writePcm(cacheFile(text), samples); prune() }.onFailure { Log.w(TAG, "cache write failed", it) }
+        runCatching { writePcm(cacheFile(text, sid), samples); prune() }.onFailure { Log.w(TAG, "cache write failed", it) }
     }
 
     private fun feed(samples: FloatArray, t: Int) {
@@ -222,8 +230,8 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : PipVoice
     }
 
     // Spoken lines are cached on the phone, so a repeated line (most of Pip's lines) plays at once.
-    private fun cacheFile(text: String): File {
-        val key = MessageDigest.getInstance("SHA-256").digest("$CACHE_VERSION|$SPEAKER_AF_HEART|$text".toByteArray())
+    private fun cacheFile(text: String, sid: Int): File {
+        val key = MessageDigest.getInstance("SHA-256").digest("$CACHE_VERSION|$sid|$text".toByteArray())
             .joinToString("") { "%02x".format(it) }
         return File(cacheDir, "$key.pcm")
     }
@@ -264,9 +272,13 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : PipVoice
     companion object {
         private const val TAG = "DeskBuddyVoice"
         private const val SAMPLE_RATE = 24000
-        private const val SPEAKER_AF_HEART = 3
+        const val SPEAKER_AF_HEART = 3
+        const val SPEAKER_HF_ALPHA = 31
+
+        /** Pip's voice in every language, chosen by ear in spike S2: Hindi, and English with an Indian accent. */
+        const val PIP_VOICE = SPEAKER_HF_ALPHA
         private const val MAX_FRAMES = 50 * 120 // two minutes of mouth movement
-        private const val CACHE_VERSION = 3 // bump when text preparation changes how lines sound
+        private const val CACHE_VERSION = 4 // bump when text preparation changes how lines sound
         private const val CACHE_MAX_CHARS = 200
         private const val CACHE_MAX_FILES = 40
         const val MODEL = "model.onnx"
@@ -283,7 +295,7 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : PipVoice
 }
 
 /** Android's text-to-speech voice: the fallback when Kokoro isn't installed. */
-class SystemVoice(context: Context, onReady: () -> Unit) : PipVoice {
+class SystemVoice(context: Context, language: PipLanguage, onReady: () -> Unit) : PipVoice {
 
     private var ready = false
     private var params: Bundle? = null
@@ -299,6 +311,12 @@ class SystemVoice(context: Context, onReady: () -> Unit) : PipVoice {
                 boost = runCatching { LoudnessEnhancer(session).apply { setTargetGain(VOICE_BOOST_MB); enabled = true } }
                     .onFailure { Log.w("DeskBuddy", "no loudness boost", it) }.getOrNull()
                 params = Bundle().apply { putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, session) }
+                // Hindi and Hinglish lines need a Hindi voice; it reads the English words in them too.
+                if (language != PipLanguage.ENGLISH) {
+                    val hindi = Locale.forLanguageTag("hi-IN")
+                    if (tts.isLanguageAvailable(hindi) >= TextToSpeech.LANG_AVAILABLE) tts.language = hindi
+                    else Log.w("DeskBuddy", "no Hindi voice in Android's text-to-speech")
+                }
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) { speaking = true }
                     override fun onDone(id: String?) { speaking = false }

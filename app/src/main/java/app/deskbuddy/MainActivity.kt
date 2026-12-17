@@ -6,12 +6,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Setup screen: a shortcut to the screen saver settings, plus the mic test permission in debug builds. */
+/** Setup screen: Pip's language, a shortcut to the screen saver settings, and the mic test permission in debug builds. */
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
@@ -24,6 +27,20 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
             addView(status)
+            addView(TextView(context).apply {
+                text = "\n$BUDDY_NAME's language (from the next time the screen saver starts):"
+                textSize = 18f
+            })
+            addView(RadioGroup(context).apply {
+                val current = pipLanguage(context)
+                for (language in PipLanguage.entries) addView(RadioButton(context).apply {
+                    id = View.generateViewId()
+                    text = language.label
+                    textSize = 18f
+                    isChecked = language == current
+                    setOnCheckedChangeListener { _, checked -> if (checked) setPipLanguage(context, language) }
+                })
+            })
             if (BuildConfig.DEBUG) addView(Button(context).apply {
                 text = "Allow microphone (mic test)"
                 setOnClickListener { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }

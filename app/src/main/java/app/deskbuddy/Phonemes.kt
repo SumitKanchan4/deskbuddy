@@ -147,7 +147,9 @@ class Phonemizer(
         }
         val tokens = TOKEN.findAll(normalizeForSpeech(text)).map { it.value }.toList()
         val phones = tokens.map { tok ->
-            if (tok[0].isLetter() || tok[0] == '\'') tok.split('-').filter { p -> p.any { it.isLetter() } }.joinToString(" ") { word(it) }
+            if (tok[0].isLetter() || tok[0] == '\'' || Hindi.isHindi(tok)) {
+                tok.split('-').filter { p -> p.any { it.isLetter() } }.joinToString(" ") { if (Hindi.isHindi(it)) Hindi.word(it) else word(it) }
+            }
             else null
         }
         for ((i, tok) in tokens.withIndex()) {
@@ -163,7 +165,7 @@ class Phonemizer(
                 }
                 tok.isBlank() -> if (sb.isNotEmpty()) sb.append(' ')
                 tok == "..." || tok in PUNCT -> {
-                    val p = when (tok) { "-", "–" -> ","; "..." -> "…"; else -> tok }
+                    val p = when (tok) { "-", "–" -> ","; "..." -> "…"; "।", "॥" -> "."; else -> tok }
                     while (sb.endsWith(" ")) sb.setLength(sb.length - 1)
                     if (sb.isNotEmpty()) sb.append(p)
                     if (p in ".!?…") flush()
@@ -275,8 +277,9 @@ class Phonemizer(
     }
 
     companion object {
-        private const val PUNCT = ",.!?;:…—–-"
-        private val TOKEN = Regex("[\\p{L}'][\\p{L}'\\-]*|\\.\\.\\.|[,.!?;:…—–-]|\\s+|.")
+        private const val PUNCT = ",.!?;:…—–-।॥"
+        // Words may carry Devanagari vowel signs, which are marks rather than letters.
+        private val TOKEN = Regex("[\\p{L}\\p{M}'][\\p{L}\\p{M}'\\-]*|\\.\\.\\.|[,.!?;:…—–।॥-]|\\s+|.")
 
         /** Reads a lexicon file: "word p h o n e s" per line. */
         fun loadLexicon(lines: Sequence<String>): Map<String, String> {

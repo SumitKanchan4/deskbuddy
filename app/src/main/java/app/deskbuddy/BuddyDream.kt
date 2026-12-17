@@ -41,6 +41,8 @@ class BuddyDream : DreamService(), SensorEventListener {
     private var lastPhase = FocusPhase.IDLE
     private var started = false
     private var lastShake: String? = null
+    private var language = PipLanguage.HINGLISH
+    private var lines = Lines.HINGLISH
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -94,15 +96,19 @@ class BuddyDream : DreamService(), SensorEventListener {
         }
         handler.post(tick)
 
+        // Pip's language is chosen in the DeskBuddy app; a change applies from the next start.
+        language = pipLanguage(this)
+        lines = Lines.of(language)
+
         // Kokoro queues the greeting until it has loaded (a repeated greeting plays from cache at once);
         // Android's voice greets once its engine is ready.
         if (KokoroVoice.installed(this)) {
             voice = KokoroVoice(this, onFailed = ::useSystemVoice)
             greet()
-            voice?.prepare(usualLines(LocalTime.now().hour))
+            voice?.prepare(lines.usual(LocalTime.now().hour))
         } else {
             Log.i(TAG, "Kokoro voice not installed, using Android's voice")
-            voice = SystemVoice(this, ::greet)
+            voice = SystemVoice(this, language, ::greet)
         }
 
         // Phase 1 mic test: debug builds only, until Phase 2 adds real listening.
@@ -130,7 +136,7 @@ class BuddyDream : DreamService(), SensorEventListener {
             MotionDetector.Event.SHAKE -> {
                 Log.i(TAG, "shake")
                 face.react(Mood.DIZZY, 2500)
-                lastShake = shakeLine(lastShake) { Random.nextInt(it) }.also(::say)
+                lastShake = lines.shake(lastShake) { Random.nextInt(it) }.also(::say)
             }
             MotionDetector.Event.FACE_DOWN -> update { copy(faceDown = true) }
             MotionDetector.Event.FACE_UP -> update { copy(faceDown = false) }
@@ -158,14 +164,14 @@ class BuddyDream : DreamService(), SensorEventListener {
 
     // No hello in the middle of a focus session.
     private fun greet() {
-        if (signals.focus != FocusPhase.FOCUS) say(greeting(LocalTime.now().hour))
+        if (signals.focus != FocusPhase.FOCUS) say(lines.greeting(LocalTime.now().hour))
     }
 
     private fun useSystemVoice() {
         if (!started) return
         Log.w(TAG, "Kokoro failed, falling back to Android's voice")
         voice?.release()
-        voice = SystemVoice(this, ::greet) // Kokoro never got to say hello
+        voice = SystemVoice(this, language, ::greet) // Kokoro never got to say hello
     }
 
     private fun focusStartedAt() = focusStore.getLong(KEY_FOCUS_STARTED, 0)
@@ -176,11 +182,11 @@ class BuddyDream : DreamService(), SensorEventListener {
             focusStore.edit().putLong(KEY_FOCUS_STARTED, now).apply()
             Log.i(TAG, "focus started")
             face.react(Mood.HAPPY, 1200)
-            say(FOCUS_START_LINE)
+            say(lines.focusStart)
         } else {
             focusStore.edit().clear().apply()
             Log.i(TAG, "focus stopped")
-            say(FOCUS_STOP_LINE)
+            say(lines.focusStop)
         }
         refreshFocus(announce = false)
     }
@@ -201,10 +207,10 @@ class BuddyDream : DreamService(), SensorEventListener {
             Log.i(TAG, "focus $lastPhase -> $phase")
             if (phase == FocusPhase.BREAK) {
                 face.react(Mood.HAPPY, 2500)
-                say(BREAK_START_LINE)
+                say(lines.breakStart)
             } else if (phase == FocusPhase.IDLE) {
                 focusStore.edit().clear().apply()
-                say(BREAK_END_LINE)
+                say(lines.breakEnd)
             }
         }
         lastPhase = phase
