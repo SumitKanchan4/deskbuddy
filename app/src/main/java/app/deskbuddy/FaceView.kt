@@ -4,15 +4,20 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -22,7 +27,14 @@ import kotlin.random.Random
 /** Pip's face: two glowing eyes and a small mouth, drawn on black. */
 class FaceView(context: Context) : View(context) {
 
-    enum class Mood { NEUTRAL, HAPPY, SURPRISED, SLEEPY }
+    /** Set by the screen saver whenever the phone's state changes. */
+    var signals = Signals(hour = 12)
+
+    /** Small readout under the face, such as "focus 24:59". Empty hides it. */
+    var focusText = ""
+
+    /** Two-finger tap, or TalkBack's custom action. */
+    var onFocusToggle: (() -> Unit)? = null
 
     private val glow = 0xFF5CE1E6.toInt()
     private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
@@ -35,28 +47,38 @@ class FaceView(context: Context) : View(context) {
         color = 0xFF666666.toInt()
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
     }
+    private val timerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = glow; alpha = 120; textAlign = Paint.Align.CENTER
+    }
     private val zPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
     private val rect = RectF()
+    private val spiral = Path()
+    private val wave = Path()
 
     private var mood = Mood.NEUTRAL
-    private var moodUntil = 0L
+    private var reaction: Mood? = null
+    private var reactionUntil = 0L
     private var lastTouch = SystemClock.uptimeMillis()
     private var touching = false
+    private var twoFingerStart = -1L
     private var lookX = 0f
     private var lookY = 0f
     private var targetX = 0f
     private var targetY = 0f
     private var open = 1f
+    private var dim = 1f
     private var nextGlance = 0L
     private var nextBlink = SystemClock.uptimeMillis() + 2000
     private var blinkStart = -1L
     private var lastFrame = 0L
+    private val born = SystemClock.uptimeMillis()
 
     private var micLevel = 0f
     private var micStatus = ""
 
     init {
-        contentDescription = "$BUDDY_NAME, your desk buddy. Tap to make $BUDDY_NAME happy."
+        contentDescription = "$BUDDY_NAME, your desk buddy. Tap to make $BUDDY_NAME happy. " +
+            "Tap with two fingers to start or stop a focus session."
     }
 
     fun setMic(level: Float, status: String) {
@@ -64,9 +86,10 @@ class FaceView(context: Context) : View(context) {
         micStatus = status
     }
 
-    private fun react(m: Mood, ms: Long) {
-        mood = m
-        moodUntil = SystemClock.uptimeMillis() + ms
+    /** A short expression that overrides the resting mood for [ms]. */
+    fun react(m: Mood, ms: Long) {
+        reaction = m
+        reactionUntil = SystemClock.uptimeMillis() + ms
     }
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -89,46 +112,111 @@ class FaceView(context: Context) : View(context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         lastTouch = SystemClock.uptimeMillis()
-        if (mood == Mood.SLEEPY) react(Mood.SURPRISED, 800)
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                touching = true
-                targetX = ((e.x - width / 2f) / (width / 2f)).coerceIn(-1f, 1f)
-                targetY = ((e.y - height / 2f) / (height / 2f)).coerceIn(-1f, 1f)
+            MotionEvent.ACTION_DOWN -> {
+                if (mood == Mood.SLEEPY) react(Mood.SURPRISED, 800)
+                twoFingerStart = -1
+                look(e)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touching = false
+            MotionEvent.ACTION_MOVE -> look(e)
+            MotionEvent.ACTION_POINTER_DOWN -> twoFingerStart = if (e.pointerCount == 2) e.eventTime else -1
+            MotionEvent.ACTION_UP -> {
+                touching = false
+                if (twoFingerStart >= 0 && e.eventTime - twoFingerStart < TWO_FINGER_TAP_MS) onFocusToggle?.invoke()
+                twoFingerStart = -1
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                touching = false
+                twoFingerStart = -1
+            }
         }
         gestures.onTouchEvent(e)
         return true
     }
 
+    private fun look(e: MotionEvent) {
+        touching = true
+        targetX = ((e.x - width / 2f) / (width / 2f)).coerceIn(-1f, 1f)
+        targetY = ((e.y - height / 2f) / (height / 2f)).coerceIn(-1f, 1f)
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_focus, "Start or stop a focus session"))
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        if (action == R.id.action_focus) {
+            onFocusToggle?.invoke()
+            return true
+        }
+        return super.performAccessibilityAction(action, arguments)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        val r = min(w, h) * 0.3f
-        zPaint.textSize = min(w, h) * 0.08f
+        val s = min(w, h).toFloat()
+        zPaint.textSize = s * 0.08f
+        timerPaint.textSize = s * 0.05f
         glowPaint.shader = RadialGradient(
-            0f, 0f, r,
+            0f, 0f, s * 0.3f,
             intArrayOf(Color.argb(110, 92, 225, 230), Color.argb(35, 92, 225, 230), Color.TRANSPARENT),
             floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
         )
+        // Dizzy eyes: a 2.5-turn spiral around (0, 0).
+        spiral.reset()
+        val turns = 5 * PI.toFloat()
+        var a = 0f
+        while (a <= turns) {
+            val r = s * 0.085f * a / turns
+            if (a == 0f) spiral.moveTo(0f, 0f) else spiral.lineTo(r * cos(a), r * sin(a))
+            a += 0.15f
+        }
+        // Dizzy mouth: one wobbly wave around (0, 0).
+        wave.reset()
+        val half = s * 0.06f
+        var x = -half
+        wave.moveTo(x, 0f)
+        while (x <= half) {
+            wave.lineTo(x, sin(x / half * 2 * PI.toFloat()) * s * 0.012f)
+            x += s * 0.004f
+        }
     }
 
     private fun update(now: Long, dt: Float) {
-        if (now - lastTouch > SLEEP_AFTER_MS) mood = Mood.SLEEPY
-        else if (now > moodUntil) mood = Mood.NEUTRAL
+        val r = reaction
+        mood = if (r != null && now < reactionUntil) r else {
+            reaction = null
+            baseMood(signals, now - lastTouch)
+        }
 
         if (!touching && now > nextGlance) {
             nextGlance = now + Random.nextLong(2500, 7000)
-            val center = Random.nextFloat() < 0.35f
-            targetX = if (center) 0f else Random.nextFloat() - 0.5f
-            targetY = if (center) 0f else (Random.nextFloat() - 0.5f) * 0.6f
+            if (mood == Mood.FOCUSED) {
+                // Eyes down on the work, with a small sideways glance now and then.
+                targetX = (Random.nextFloat() - 0.5f) * 0.3f
+                targetY = 0.45f
+            } else {
+                val center = Random.nextFloat() < 0.35f
+                targetX = if (center) 0f else Random.nextFloat() - 0.5f
+                targetY = if (center) 0f else (Random.nextFloat() - 0.5f) * 0.6f
+            }
         }
         val k = 1f - exp(-dt * 8f)
         lookX += (targetX - lookX) * k
         lookY += (targetY - lookY) * k
-        val wantOpen = when (mood) { Mood.SLEEPY -> 0.2f; Mood.SURPRISED -> 1.2f; else -> 1f }
+        val wantOpen = when (mood) {
+            Mood.SLEEPY -> 0.2f
+            Mood.SURPRISED -> 1.2f
+            Mood.QUIET -> 0.55f
+            Mood.FOCUSED -> 0.7f
+            Mood.CHEERFUL -> 1.05f
+            else -> 1f
+        }
         open += (wantOpen - open) * k
+        val wantDim = if (mood == Mood.QUIET) 0.4f else 1f
+        dim += (wantDim - dim) * (1f - exp(-dt * 3f))
 
-        if (blinkStart < 0 && now > nextBlink && mood != Mood.HAPPY) blinkStart = now
+        if (blinkStart < 0 && now > nextBlink && mood != Mood.HAPPY && mood != Mood.DIZZY) blinkStart = now
     }
 
     private fun blinkFactor(now: Long): Float {
@@ -150,14 +238,21 @@ class FaceView(context: Context) : View(context) {
 
         c.drawColor(Color.BLACK)
         val s = min(width, height).toFloat()
-        val t = now / 1000f
+        val t = (now - born) / 1000f // seconds since Pip appeared; small, so float stays precise
         // Slow drift (periods of about 2-3 minutes) so the OLED doesn't burn in.
-        val cx = width / 2f + sin(t / 23f) * s * 0.04f + lookX * s * 0.06f
-        val cy = height / 2f + sin(t / 31f) * s * 0.03f + lookY * s * 0.04f
+        var cx = width / 2f + sin(t / 23f) * s * 0.04f + lookX * s * 0.06f
+        var cy = height / 2f + sin(t / 31f) * s * 0.03f + lookY * s * 0.04f
+        if (mood == Mood.CHEERFUL) cy += sin(t * 2.2f) * s * 0.012f // a gentle bounce
+        if (mood == Mood.DIZZY) cx += sin(t * 9f) * s * 0.015f // a wobble
 
         val ew = s * 0.2f * (if (mood == Mood.SURPRISED) 1.1f else 1f)
         val eh = max(s * 0.28f * open * blinkFactor(now), s * 0.02f)
-        glowPaint.alpha = (205 + 50 * sin(t * 1.6f)).toInt()
+        val pulse = if (mood == Mood.FOCUSED) sin(t * 0.8f) else sin(t * 1.6f)
+        glowPaint.alpha = ((205 + 50 * pulse) * dim).toInt()
+        val eyeAlpha = (255 * dim).toInt()
+        eyePaint.alpha = eyeAlpha
+        linePaint.alpha = eyeAlpha
+        mouthPaint.alpha = (170 * dim).toInt()
 
         for (side in floatArrayOf(-1f, 1f)) {
             val ex = cx + side * s * 0.22f
@@ -166,14 +261,25 @@ class FaceView(context: Context) : View(context) {
             c.translate(ex, ey)
             c.drawCircle(0f, 0f, s * 0.3f, glowPaint)
             c.restore()
-            if (mood == Mood.HAPPY) {
-                linePaint.strokeWidth = s * 0.05f
-                rect.set(ex - ew / 2, ey - ew * 0.3f, ex + ew / 2, ey + ew * 0.7f)
-                c.drawArc(rect, 200f, 140f, false, linePaint)
-            } else {
-                rect.set(ex - ew / 2, ey - eh / 2, ex + ew / 2, ey + eh / 2)
-                val r = min(ew, eh) * 0.45f
-                c.drawRoundRect(rect, r, r, eyePaint)
+            when (mood) {
+                Mood.HAPPY -> {
+                    linePaint.strokeWidth = s * 0.05f
+                    rect.set(ex - ew / 2, ey - ew * 0.3f, ex + ew / 2, ey + ew * 0.7f)
+                    c.drawArc(rect, 200f, 140f, false, linePaint)
+                }
+                Mood.DIZZY -> {
+                    linePaint.strokeWidth = s * 0.025f
+                    c.save()
+                    c.translate(ex, ey)
+                    c.rotate(side * (t * 400f % 360f))
+                    c.drawPath(spiral, linePaint)
+                    c.restore()
+                }
+                else -> {
+                    rect.set(ex - ew / 2, ey - eh / 2, ex + ew / 2, ey + eh / 2)
+                    val r = min(ew, eh) * 0.45f
+                    c.drawRoundRect(rect, r, r, eyePaint)
+                }
             }
         }
 
@@ -184,18 +290,35 @@ class FaceView(context: Context) : View(context) {
                 rect.set(cx - s * 0.07f, my - s * 0.07f, cx + s * 0.07f, my + s * 0.03f)
                 c.drawArc(rect, 20f, 140f, false, mouthPaint)
             }
+            Mood.CHEERFUL -> {
+                rect.set(cx - s * 0.045f, my - s * 0.045f, cx + s * 0.045f, my + s * 0.015f)
+                c.drawArc(rect, 30f, 120f, false, mouthPaint)
+            }
             Mood.SURPRISED -> c.drawCircle(cx, my, s * 0.03f, mouthPaint)
             Mood.SLEEPY -> {
                 c.drawLine(cx - s * 0.025f, my, cx + s * 0.025f, my, mouthPaint)
                 c.drawText("z", cx + s * 0.4f, cy - s * 0.2f - (t % 2f) * s * 0.04f, zPaint)
             }
+            Mood.QUIET -> {
+                mouthPaint.strokeWidth = s * 0.025f
+                c.drawPoint(cx, my, mouthPaint)
+            }
+            Mood.FOCUSED -> c.drawLine(cx - s * 0.035f, my, cx + s * 0.035f, my, mouthPaint)
+            Mood.DIZZY -> {
+                c.save()
+                c.translate(cx, my)
+                c.drawPath(wave, mouthPaint)
+                c.restore()
+            }
             Mood.NEUTRAL -> c.drawLine(cx - s * 0.045f, my, cx + s * 0.045f, my, mouthPaint)
         }
 
-        // Mic test readout; it drifts with the face too.
+        if (focusText.isNotEmpty()) c.drawText(focusText, cx, cy + s * 0.34f, timerPaint)
+
+        // Mic test readout (debug builds); it drifts with the face too.
         if (micStatus.isNotEmpty()) {
             val x = cx - s * 0.15f
-            val y = cy + s * 0.38f
+            val y = cy + s * 0.43f
             c.drawText(micStatus, x, y, textPaint)
             c.drawRect(x, y + s * 0.015f, x + s * 0.3f * (micLevel * 10f).coerceIn(0f, 1f), y + s * 0.022f, textPaint)
         }
@@ -204,7 +327,7 @@ class FaceView(context: Context) : View(context) {
     }
 
     private companion object {
-        const val SLEEP_AFTER_MS = 2 * 60 * 1000L
         const val BLINK_MS = 180L
+        const val TWO_FINGER_TAP_MS = 400L
     }
 }

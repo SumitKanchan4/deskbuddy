@@ -14,4 +14,4 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: ./gradlew testDebugUnitTest assembleDebug assembleRelease --console=plain
+      - run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease --console=plain

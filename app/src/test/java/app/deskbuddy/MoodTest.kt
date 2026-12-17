@@ -1,0 +1,82 @@
+package app.deskbuddy
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MoodTest {
+    private val afternoon = Signals(hour = 14)
+
+    @Test
+    fun timeOfDay() {
+        assertEquals(Mood.CHEERFUL, baseMood(Signals(hour = 5), 0))
+        assertEquals(Mood.CHEERFUL, baseMood(Signals(hour = 11), 0))
+        assertEquals(Mood.NEUTRAL, baseMood(Signals(hour = 12), 0))
+        assertEquals(Mood.NEUTRAL, baseMood(Signals(hour = 21), 0))
+        assertEquals(Mood.SLEEPY, baseMood(Signals(hour = 22), 0))
+        assertEquals(Mood.SLEEPY, baseMood(Signals(hour = 4), 0))
+    }
+
+    @Test
+    fun lowBatteryAndIdleMakeSleepy() {
+        assertEquals(Mood.SLEEPY, baseMood(afternoon.copy(batteryPct = LOW_BATTERY_PCT), 0))
+        assertEquals(Mood.NEUTRAL, baseMood(afternoon.copy(batteryPct = LOW_BATTERY_PCT + 1), 0))
+        assertEquals(Mood.NEUTRAL, baseMood(afternoon, IDLE_SLEEP_MS - 1))
+        assertEquals(Mood.SLEEPY, baseMood(afternoon, IDLE_SLEEP_MS))
+    }
+
+    @Test
+    fun callsAndFaceDownWinOverEverything() {
+        val busy = Signals(hour = 23, batteryPct = 5, dnd = true, focus = FocusPhase.FOCUS)
+        assertEquals(Mood.QUIET, baseMood(busy.copy(inCall = true), IDLE_SLEEP_MS))
+        assertEquals(Mood.QUIET, baseMood(busy.copy(faceDown = true), IDLE_SLEEP_MS))
+    }
+
+    @Test
+    fun focusWinsOverTirednessAndIdle() {
+        val night = Signals(hour = 23, batteryPct = 5, dnd = true)
+        assertEquals(Mood.FOCUSED, baseMood(night.copy(focus = FocusPhase.FOCUS), IDLE_SLEEP_MS))
+        assertEquals(Mood.CHEERFUL, baseMood(night.copy(focus = FocusPhase.BREAK), IDLE_SLEEP_MS))
+    }
+
+    @Test
+    fun doNotDisturbIsQuietByDayButSleepyAtNight() {
+        assertEquals(Mood.QUIET, baseMood(afternoon.copy(dnd = true), IDLE_SLEEP_MS))
+        assertEquals(Mood.QUIET, baseMood(Signals(hour = 8, dnd = true), 0))
+        assertEquals(Mood.SLEEPY, baseMood(Signals(hour = 23, dnd = true), 0))
+    }
+
+    @Test
+    fun speakingRules() {
+        assertTrue(canSpeak(afternoon))
+        assertTrue(canSpeak(afternoon.copy(focus = FocusPhase.FOCUS, batteryPct = 5)))
+        assertFalse(canSpeak(afternoon.copy(inCall = true)))
+        assertFalse(canSpeak(afternoon.copy(dnd = true)))
+        assertFalse(canSpeak(afternoon.copy(faceDown = true)))
+    }
+
+    @Test
+    fun focusPhases() {
+        val start = 1_000_000L
+        assertEquals(FocusPhase.IDLE, focusPhase(0, start))
+        assertEquals(FocusPhase.IDLE, focusPhase(start, start - 1)) // clock moved back
+        assertEquals(FocusPhase.FOCUS, focusPhase(start, start))
+        assertEquals(FocusPhase.FOCUS, focusPhase(start, start + FOCUS_MS - 1))
+        assertEquals(FocusPhase.BREAK, focusPhase(start, start + FOCUS_MS))
+        assertEquals(FocusPhase.BREAK, focusPhase(start, start + FOCUS_MS + BREAK_MS - 1))
+        assertEquals(FocusPhase.IDLE, focusPhase(start, start + FOCUS_MS + BREAK_MS))
+        assertEquals(FOCUS_MS, focusRemainingMs(start, start))
+        assertEquals(BREAK_MS, focusRemainingMs(start, start + FOCUS_MS))
+        assertEquals(0L, focusRemainingMs(start, start + FOCUS_MS + BREAK_MS))
+    }
+
+    @Test
+    fun clockTextRoundsUp() {
+        assertEquals("25:00", clockText(FOCUS_MS))
+        assertEquals("25:00", clockText(FOCUS_MS - 1))
+        assertEquals("0:01", clockText(1))
+        assertEquals("0:00", clockText(0))
+        assertEquals("4:05", clockText(245_000))
+    }
+}
