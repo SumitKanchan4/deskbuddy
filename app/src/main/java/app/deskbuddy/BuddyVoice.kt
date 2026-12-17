@@ -193,19 +193,33 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
         if (t == turn) saveToCache(text, sid, audio)
     }
 
-    /** Makes the audio for [text], handing each piece to [onChunk] as it comes; null if there is nothing to say. */
+    /**
+     * Makes the audio for [text], handing each piece to [onChunk] as it comes; null if there is nothing to say.
+     * Each part between [PAUSE] marks is made on its own, with silence between them.
+     */
     private fun generate(text: String, sid: Int, t: Int, onChunk: (FloatArray) -> Unit): FloatArray? {
         val e = engine ?: return null
-        val sentences = bundle(phonemizer?.sentences(text).orEmpty())
-        if (sentences.isEmpty() || t != turn) return null
-        val gen = GenerationConfig(
-            sid = sid,
-            phonemeCodepoints = sentences.map { it.codePoints().toArray() }.toTypedArray(),
-        )
-        val audio = e.generateWithConfigAndCallback(text, gen) { chunk ->
-            if (t != turn) 0 else { onChunk(chunk); 1 }
+        val parts = text.split(PAUSE).mapNotNull { part ->
+            bundle(phonemizer?.sentences(part).orEmpty()).takeIf { it.isNotEmpty() }?.let { part to it }
         }
-        return audio.samples.takeIf { it.isNotEmpty() }
+        if (parts.isEmpty() || t != turn) return null
+        val gap = FloatArray(SAMPLE_RATE * PAUSE_MS / 1000)
+        val pieces = mutableListOf<FloatArray>()
+        for ((i, part) in parts.withIndex()) {
+            if (t != turn) break
+            if (i > 0) { onChunk(gap); pieces += gap }
+            val gen = GenerationConfig(
+                sid = sid,
+                phonemeCodepoints = part.second.map { it.codePoints().toArray() }.toTypedArray(),
+            )
+            pieces += e.generateWithConfigAndCallback(part.first, gen) { chunk ->
+                if (t != turn) 0 else { onChunk(chunk); 1 }
+            }.samples
+        }
+        val audio = FloatArray(pieces.sumOf { it.size })
+        var off = 0
+        for (p in pieces) { p.copyInto(audio, off); off += p.size }
+        return audio.takeIf { it.isNotEmpty() }
     }
 
     private fun saveToCache(text: String, sid: Int, samples: FloatArray) {
@@ -318,7 +332,7 @@ class SystemVoice(context: Context, language: BuddyLanguage, onReady: () -> Unit
                     else Log.w("DeskBuddy", "no Hindi voice in Android's text-to-speech")
                 }
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(id: String?) { speaking = true }
+                    override fun onStart(id: String?) { speaking = id != SILENCE_ID } // the mouth rests during a pause
                     override fun onDone(id: String?) { speaking = false }
                     @Deprecated("Deprecated in Java")
                     override fun onError(id: String?) { speaking = false }
@@ -333,7 +347,11 @@ class SystemVoice(context: Context, language: BuddyLanguage, onReady: () -> Unit
     }
 
     override fun say(text: String) {
-        if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, text)
+        if (!ready) return
+        text.split(PAUSE).map { it.trim() }.filter { it.isNotEmpty() }.forEachIndexed { i, part ->
+            if (i > 0) tts.playSilentUtterance(PAUSE_MS.toLong(), TextToSpeech.QUEUE_ADD, SILENCE_ID)
+            tts.speak(part, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, params, part)
+        }
     }
 
     override fun stop() {
@@ -347,5 +365,9 @@ class SystemVoice(context: Context, language: BuddyLanguage, onReady: () -> Unit
     override fun release() {
         tts.shutdown()
         boost?.release()
+    }
+
+    private companion object {
+        const val SILENCE_ID = "pause"
     }
 }

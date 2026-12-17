@@ -2,6 +2,10 @@ package app.deskbuddy
 
 import android.content.Context
 
+/** Marks a pause inside a line: the voice says the part before it, stays silent for [PAUSE_MS], then goes on. */
+const val PAUSE = "⏸"
+const val PAUSE_MS = 700
+
 /** The language Wall-E speaks, chosen in the DeskBuddy app. */
 enum class BuddyLanguage(val label: String) {
     HINDI("हिंदी (Hindi)"),
@@ -48,7 +52,7 @@ class Lines(
             in 17..21 -> evening
             else -> night
         }
-        return if (salutation == null) line else "$salutation $line"
+        return if (salutation == null) line else "$salutation$PAUSE$line"
     }
 
     /** A shake reaction, never the same as [previous], so they don't get old. */

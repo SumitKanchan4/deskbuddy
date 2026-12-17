@@ -19,14 +19,14 @@ class LinesTest {
         assertTrue(en.greeting(12).startsWith("Good afternoon"))
         assertTrue(en.greeting(17).startsWith("Good evening"))
         assertTrue(en.greeting(22).startsWith("Hello, night owl"))
-        assertEquals("राधे राधे! सुप्रभात, मैं वॉली हूँ।", Lines.HINDI.greeting(8))
-        assertEquals("राधे राधे! Good evening, मैं वॉली हूँ।", Lines.HINGLISH.greeting(19))
+        assertEquals("राधे राधे!${PAUSE}सुप्रभात, मैं वॉली हूँ।", Lines.HINDI.greeting(8))
+        assertEquals("राधे राधे!${PAUSE}Good evening, मैं वॉली हूँ।", Lines.HINGLISH.greeting(19))
     }
 
     @Test
-    fun hindiAndHinglishGreetingsStartWithRadheRadhe() {
+    fun hindiAndHinglishGreetingsStartWithRadheRadheThenAPause() {
         for (lines in listOf(Lines.HINDI, Lines.HINGLISH)) for (h in 0..23) {
-            assertTrue(lines.greeting(h), lines.greeting(h).startsWith("राधे राधे! "))
+            assertTrue(lines.greeting(h), lines.greeting(h).startsWith("राधे राधे!$PAUSE"))
         }
         for (h in 0..23) assertFalse(Lines.ENGLISH.greeting(h).contains("राधे"))
     }
