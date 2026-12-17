@@ -24,6 +24,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".LicensesActivity"
+            android:exported="false"
+            android:label="Open-source licences" />
+
         <!-- PNG icon: the system screen saver switcher fails to decode XML icons. -->
         <service
             android:name=".BuddyDream"

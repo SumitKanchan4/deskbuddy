@@ -6,12 +6,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Setup screen: a shortcut to the screen saver settings, plus the mic test permission in debug builds. */
+/** Setup screen: Pip's language, a shortcut to the screen saver settings, and the mic test permission in debug builds. */
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
@@ -24,6 +27,20 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
             addView(status)
+            addView(TextView(context).apply {
+                text = "\n$BUDDY_NAME's language (from the next time the screen saver starts):"
+                textSize = 18f
+            })
+            addView(RadioGroup(context).apply {
+                val current = pipLanguage(context)
+                for (language in PipLanguage.entries) addView(RadioButton(context).apply {
+                    id = View.generateViewId()
+                    text = language.label
+                    textSize = 18f
+                    isChecked = language == current
+                    setOnCheckedChangeListener { _, checked -> if (checked) setPipLanguage(context, language) }
+                })
+            })
             if (BuildConfig.DEBUG) addView(Button(context).apply {
                 text = "Allow microphone (mic test)"
                 setOnClickListener { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
@@ -31,6 +48,10 @@ class MainActivity : Activity() {
             addView(Button(context).apply {
                 text = "Open screen saver settings"
                 setOnClickListener { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
+            })
+            addView(Button(context).apply {
+                text = "Open-source licences"
+                setOnClickListener { startActivity(Intent(context, LicensesActivity::class.java)) }
             })
         }
         // The help text can outgrow small screens. fitsSystemWindows keeps content clear of the status bar now that apps draw edge to edge.
@@ -57,7 +78,9 @@ class MainActivity : Activity() {
             "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
             "• Lay it face down: $BUDDY_NAME hushes\n" +
             "• Two-finger tap: start or stop a 25-minute focus session, then a 5-minute break\n\n" +
-            "$BUDDY_NAME stays quiet during calls and Do Not Disturb.\n"
+            "$BUDDY_NAME stays quiet during calls and Do Not Disturb.\n\n" +
+            "Voice: " + if (KokoroVoice.installed(this)) "$BUDDY_NAME's own voice, made on this phone.\n"
+            else "Android's voice ($BUDDY_NAME's own voice isn't installed).\n"
         if (BuildConfig.DEBUG) {
             val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             text += "\nMic test (debug builds only): ${if (mic) "allowed" else "not allowed yet"}\n"

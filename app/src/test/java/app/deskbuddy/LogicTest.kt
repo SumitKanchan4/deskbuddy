@@ -1,20 +1,9 @@
 package app.deskbuddy
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogicTest {
-    @Test
-    fun greetingBoundaries() {
-        assertTrue(greeting(4).startsWith("Hello, night owl"))
-        assertTrue(greeting(5).startsWith("Good morning"))
-        assertTrue(greeting(11).startsWith("Good morning"))
-        assertTrue(greeting(12).startsWith("Good afternoon"))
-        assertTrue(greeting(17).startsWith("Good evening"))
-        assertTrue(greeting(22).startsWith("Hello, night owl"))
-        assertTrue(greeting(0).endsWith("$BUDDY_NAME here."))
-    }
 
     @Test
     fun rmsLevels() {

@@ -36,6 +36,9 @@ class FaceView(context: Context) : View(context) {
     /** Two-finger tap, or TalkBack's custom action. */
     var onFocusToggle: (() -> Unit)? = null
 
+    /** How loud Pip's voice is right now; read every frame to move the mouth. */
+    var voiceLevel: () -> Float = { 0f }
+
     private val glow = 0xFF5CE1E6.toInt()
     private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -51,6 +54,8 @@ class FaceView(context: Context) : View(context) {
         color = glow; alpha = 120; textAlign = Paint.Align.CENTER
     }
     private val zPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
+    private val talkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
+    private var talk = 0f
     private val rect = RectF()
     private val spiral = Path()
     private val wave = Path()
@@ -213,6 +218,9 @@ class FaceView(context: Context) : View(context) {
             else -> 1f
         }
         open += (wantOpen - open) * k
+        // Mouth opening follows the voice: opens fast, closes a little slower, like a real mouth.
+        val wantTalk = (voiceLevel() * 7f).coerceIn(0f, 1f)
+        talk += (wantTalk - talk) * (1f - exp(-dt * (if (wantTalk > talk) 30f else 15f)))
         val wantDim = if (mood == Mood.QUIET) 0.4f else 1f
         dim += (wantDim - dim) * (1f - exp(-dt * 3f))
 
@@ -285,7 +293,14 @@ class FaceView(context: Context) : View(context) {
 
         val my = cy + s * 0.2f
         mouthPaint.strokeWidth = s * 0.02f
-        when (mood) {
+        if (talk > 0.04f && mood != Mood.DIZZY) {
+            // Speaking: an open mouth whose height follows the voice.
+            val w = s * 0.075f
+            val h = s * (0.014f + 0.07f * talk)
+            talkPaint.alpha = (170 * dim).toInt()
+            rect.set(cx - w / 2, my - h / 2, cx + w / 2, my + h / 2)
+            c.drawRoundRect(rect, min(w, h) / 2, min(w, h) / 2, talkPaint)
+        } else when (mood) {
             Mood.HAPPY -> {
                 rect.set(cx - s * 0.07f, my - s * 0.07f, cx + s * 0.07f, my + s * 0.03f)
                 c.drawArc(rect, 20f, 140f, false, mouthPaint)
