@@ -11,19 +11,17 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.media.AudioManager
-import android.media.audiofx.LoudnessEnhancer
 import android.os.BatteryManager
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.service.dreams.DreamService
-import android.speech.tts.TextToSpeech
 import android.util.Log
 import java.time.LocalTime
+import kotlin.random.Random
 
 /**
- * The screen saver: shows Pip, greets you once, reacts to the phone's state and motion,
- * runs the focus timer, and runs the mic test in debug builds.
+ * The screen saver: shows Pip, greets you once in Pip's own voice (Kokoro, or Android's voice as a fallback),
+ * reacts to the phone's state and motion, runs the focus timer, and runs the mic test in debug builds.
  * Uses no permissions: battery, Do Not Disturb, call state and the accelerometer are all open to apps.
  */
 class BuddyDream : DreamService(), SensorEventListener {
@@ -34,10 +32,7 @@ class BuddyDream : DreamService(), SensorEventListener {
     private lateinit var sensors: SensorManager
     private lateinit var focusStore: SharedPreferences
 
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var ttsParams: Bundle? = null
-    private var boost: LoudnessEnhancer? = null
+    private var voice: PipVoice? = null
     private var mic: MicProbe? = null
 
     private val handler = Handler(Looper.getMainLooper())
@@ -45,6 +40,7 @@ class BuddyDream : DreamService(), SensorEventListener {
     private var signals = Signals(hour = LocalTime.now().hour)
     private var lastPhase = FocusPhase.IDLE
     private var started = false
+    private var lastShake: String? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -70,6 +66,7 @@ class BuddyDream : DreamService(), SensorEventListener {
         isFullscreen = true
         face = FaceView(this)
         face.onFocusToggle = ::toggleFocus
+        face.voiceLevel = { voice?.level() ?: 0f }
         setContentView(face)
     }
 
@@ -97,19 +94,15 @@ class BuddyDream : DreamService(), SensorEventListener {
         }
         handler.post(tick)
 
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                // TTS plays quieter than other media, so Pip's own audio session gets a boost; system volume is untouched.
-                val session = audio.generateAudioSessionId()
-                boost = runCatching { LoudnessEnhancer(session).apply { setTargetGain(VOICE_BOOST_MB); enabled = true } }
-                    .onFailure { Log.w(TAG, "no loudness boost", it) }.getOrNull()
-                ttsParams = Bundle().apply { putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, session) }
-                ttsReady = true
-                // No hello in the middle of a focus session.
-                if (signals.focus != FocusPhase.FOCUS) say(greeting(LocalTime.now().hour))
-            } else {
-                Log.w(TAG, "TTS init failed: $status")
-            }
+        // Kokoro queues the greeting until it has loaded (a repeated greeting plays from cache at once);
+        // Android's voice greets once its engine is ready.
+        if (KokoroVoice.installed(this)) {
+            voice = KokoroVoice(this, onFailed = ::useSystemVoice)
+            greet()
+            voice?.prepare(usualLines(LocalTime.now().hour))
+        } else {
+            Log.i(TAG, "Kokoro voice not installed, using Android's voice")
+            voice = SystemVoice(this, ::greet)
         }
 
         // Phase 1 mic test: debug builds only, until Phase 2 adds real listening.
@@ -126,11 +119,8 @@ class BuddyDream : DreamService(), SensorEventListener {
         }
         mic?.stop()
         mic = null
-        ttsReady = false
-        tts?.shutdown()
-        tts = null
-        boost?.release()
-        boost = null
+        voice?.release()
+        voice = null
         super.onDreamingStopped()
     }
 
@@ -140,7 +130,7 @@ class BuddyDream : DreamService(), SensorEventListener {
             MotionDetector.Event.SHAKE -> {
                 Log.i(TAG, "shake")
                 face.react(Mood.DIZZY, 2500)
-                say("Whoa!")
+                lastShake = shakeLine(lastShake) { Random.nextInt(it) }.also(::say)
             }
             MotionDetector.Event.FACE_DOWN -> update { copy(faceDown = true) }
             MotionDetector.Event.FACE_UP -> update { copy(faceDown = false) }
@@ -158,12 +148,24 @@ class BuddyDream : DreamService(), SensorEventListener {
         signals = new
         face.signals = new
         Log.i(TAG, "signals $new")
-        if (canSpeak(old) && !canSpeak(new)) tts?.stop()
+        if (canSpeak(old) && !canSpeak(new)) voice?.stop()
         if (old.faceDown != new.faceDown) isScreenBright = !new.faceDown // face down: dim, nobody is looking
     }
 
     private fun say(text: String) {
-        if (ttsReady && canSpeak(signals)) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, ttsParams, text)
+        if (canSpeak(signals)) voice?.say(text)
+    }
+
+    // No hello in the middle of a focus session.
+    private fun greet() {
+        if (signals.focus != FocusPhase.FOCUS) say(greeting(LocalTime.now().hour))
+    }
+
+    private fun useSystemVoice() {
+        if (!started) return
+        Log.w(TAG, "Kokoro failed, falling back to Android's voice")
+        voice?.release()
+        voice = SystemVoice(this, ::greet) // Kokoro never got to say hello
     }
 
     private fun focusStartedAt() = focusStore.getLong(KEY_FOCUS_STARTED, 0)
@@ -174,11 +176,11 @@ class BuddyDream : DreamService(), SensorEventListener {
             focusStore.edit().putLong(KEY_FOCUS_STARTED, now).apply()
             Log.i(TAG, "focus started")
             face.react(Mood.HAPPY, 1200)
-            say("Let's focus for 25 minutes.")
+            say(FOCUS_START_LINE)
         } else {
             focusStore.edit().clear().apply()
             Log.i(TAG, "focus stopped")
-            say("Okay, focus stopped.")
+            say(FOCUS_STOP_LINE)
         }
         refreshFocus(announce = false)
     }
@@ -199,10 +201,10 @@ class BuddyDream : DreamService(), SensorEventListener {
             Log.i(TAG, "focus $lastPhase -> $phase")
             if (phase == FocusPhase.BREAK) {
                 face.react(Mood.HAPPY, 2500)
-                say("Time for a break. Nice work!")
+                say(BREAK_START_LINE)
             } else if (phase == FocusPhase.IDLE) {
                 focusStore.edit().clear().apply()
-                say("Break's over. Ready when you are.")
+                say(BREAK_END_LINE)
             }
         }
         lastPhase = phase
@@ -222,7 +224,6 @@ class BuddyDream : DreamService(), SensorEventListener {
 
     private companion object {
         const val TAG = "DeskBuddy"
-        const val VOICE_BOOST_MB = 800 // +8 dB, tuned by ear on the Pixel 7a speaker
         const val KEY_FOCUS_STARTED = "started_at"
         val CALL_MODES = setOf(
             AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION,

@@ -1,0 +1,54 @@
+package app.deskbuddy
+
+import android.app.Activity
+import android.os.Bundle
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/** The open-source parts inside DeskBuddy and their licences, as those licences require. */
+class LicensesActivity : Activity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        val notices = TextView(this).apply { textSize = 12f; setTextIsSelectable(true) }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            addView(TextView(context).apply { textSize = 16f; text = SUMMARY })
+            addView(Button(context).apply {
+                text = "Show licence texts"
+                setOnClickListener {
+                    isEnabled = false
+                    notices.text = listOf("apache-2.0.txt", "onnxruntime.txt", "onnxruntime-third-party.txt")
+                        .joinToString("\n\n\n") { assets.open("licenses/$it").bufferedReader().use { r -> r.readText() } }
+                }
+            })
+            addView(notices)
+        }
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(column) })
+    }
+
+    private companion object {
+        val SUMMARY = """
+            Open-source licences
+
+            $BUDDY_NAME's voice runs entirely on this phone using:
+
+            • Kokoro-82M voice model and voices, by hexgrad. Apache License 2.0.
+              huggingface.co/hexgrad/Kokoro-82M
+
+            • English pronunciation dictionary from misaki, by hexgrad. Apache License 2.0.
+              github.com/hexgrad/misaki
+
+            • sherpa-onnx 2.0.4, by the k2-fsa project. Apache License 2.0.
+              github.com/k2-fsa/sherpa-onnx
+
+            • ONNX Runtime 1.28.2, by Microsoft. MIT License, with the third-party notices below.
+              github.com/microsoft/onnxruntime
+
+        """.trimIndent()
+    }
+}

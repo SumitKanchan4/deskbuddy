@@ -1,10 +1,21 @@
 package app.deskbuddy
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogicTest {
+
+    @Test
+    fun shakeLineNeverRepeats() {
+        for (previous in SHAKE_LINES) {
+            for (i in 0 until SHAKE_LINES.size - 1) {
+                assertNotEquals(previous, shakeLine(previous) { i })
+            }
+        }
+        assertEquals(SHAKE_LINES[0], shakeLine(null) { 0 })
+    }
     @Test
     fun greetingBoundaries() {
         assertTrue(greeting(4).startsWith("Hello, night owl"))
