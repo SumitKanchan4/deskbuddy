@@ -7,7 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
-import android.widget.FrameLayout
+import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -33,8 +33,8 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
             })
         }
-        // fitsSystemWindows keeps content clear of the status bar now that apps draw edge to edge.
-        setContentView(FrameLayout(this).apply { fitsSystemWindows = true; addView(column) })
+        // The help text can outgrow small screens. fitsSystemWindows keeps content clear of the status bar now that apps draw edge to edge.
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(column) })
     }
 
     override fun onResume() {
@@ -49,7 +49,15 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         var text = "$BUDDY_NAME keeps you company as your screen saver while the phone charges.\n\n" +
-            "Choose DeskBuddy in screen saver settings and set it to start while charging.\n"
+            "Choose DeskBuddy in screen saver settings and set it to start while charging.\n\n" +
+            "Playing with $BUDDY_NAME:\n" +
+            "• Tap: a smile\n" +
+            "• Double-tap: a surprise\n" +
+            "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
+            "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
+            "• Lay it face down: $BUDDY_NAME hushes\n" +
+            "• Two-finger tap: start or stop a 25-minute focus session, then a 5-minute break\n\n" +
+            "$BUDDY_NAME stays quiet during calls and Do Not Disturb.\n"
         if (BuildConfig.DEBUG) {
             val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             text += "\nMic test (debug builds only): ${if (mic) "allowed" else "not allowed yet"}\n"

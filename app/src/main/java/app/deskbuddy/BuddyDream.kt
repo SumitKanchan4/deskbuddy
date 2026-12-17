@@ -1,50 +1,132 @@
 package app.deskbuddy
 
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.AudioManager
 import android.media.audiofx.LoudnessEnhancer
+import android.os.BatteryManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.service.dreams.DreamService
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import java.time.LocalTime
 
-/** The screen saver: shows Pip, greets you once, and runs the mic test in debug builds. */
-class BuddyDream : DreamService() {
+/**
+ * The screen saver: shows Pip, greets you once, reacts to the phone's state and motion,
+ * runs the focus timer, and runs the mic test in debug builds.
+ * Uses no permissions: battery, Do Not Disturb, call state and the accelerometer are all open to apps.
+ */
+class BuddyDream : DreamService(), SensorEventListener {
 
     private lateinit var face: FaceView
+    private lateinit var audio: AudioManager
+    private lateinit var notifications: NotificationManager
+    private lateinit var sensors: SensorManager
+    private lateinit var focusStore: SharedPreferences
+
     private var tts: TextToSpeech? = null
-    private var mic: MicProbe? = null
+    private var ttsReady = false
+    private var ttsParams: Bundle? = null
     private var boost: LoudnessEnhancer? = null
+    private var mic: MicProbe? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val motion = MotionDetector()
+    private var signals = Signals(hour = LocalTime.now().hour)
+    private var lastPhase = FocusPhase.IDLE
+    private var started = false
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_BATTERY_CHANGED -> update { copy(batteryPct = batteryPct(intent)) }
+                NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> update { copy(dnd = isDnd()) }
+            }
+        }
+    }
+
+    private val modeListener = AudioManager.OnModeChangedListener { mode -> update { copy(inCall = isCallMode(mode)) } }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            refreshFocus(announce = true)
+            handler.postDelayed(this, 1000)
+        }
+    }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         isInteractive = true // touches go to Pip instead of ending the dream
         isFullscreen = true
         face = FaceView(this)
+        face.onFocusToggle = ::toggleFocus
         setContentView(face)
     }
 
     override fun onDreamingStarted() {
         super.onDreamingStarted()
+        started = true
+        audio = getSystemService(AudioManager::class.java)
+        notifications = getSystemService(NotificationManager::class.java)
+        sensors = getSystemService(SensorManager::class.java)
+        focusStore = getSharedPreferences("focus", MODE_PRIVATE)
+
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
+            addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+        }
+        val battery = registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED)
+        audio.addOnModeChangedListener(mainExecutor, modeListener)
+        sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            ?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+
+        val startedAt = focusStartedAt()
+        lastPhase = focusPhase(startedAt, System.currentTimeMillis())
+        if (lastPhase == FocusPhase.IDLE && startedAt > 0) focusStore.edit().clear().apply()
+        update {
+            copy(batteryPct = batteryPct(battery), inCall = isCallMode(audio.mode), dnd = isDnd(), focus = lastPhase)
+        }
+        handler.post(tick)
+
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 // TTS plays quieter than other media, so Pip's own audio session gets a boost; system volume is untouched.
-                val session = getSystemService(AudioManager::class.java).generateAudioSessionId()
+                val session = audio.generateAudioSessionId()
                 boost = runCatching { LoudnessEnhancer(session).apply { setTargetGain(VOICE_BOOST_MB); enabled = true } }
-                    .onFailure { Log.w("DeskBuddy", "no loudness boost", it) }.getOrNull()
-                val params = Bundle().apply { putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, session) }
-                tts?.speak(greeting(LocalTime.now().hour), TextToSpeech.QUEUE_FLUSH, params, "greet")
+                    .onFailure { Log.w(TAG, "no loudness boost", it) }.getOrNull()
+                ttsParams = Bundle().apply { putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, session) }
+                ttsReady = true
+                // No hello in the middle of a focus session.
+                if (signals.focus != FocusPhase.FOCUS) say(greeting(LocalTime.now().hour))
             } else {
-                Log.w("DeskBuddy", "TTS init failed: $status")
+                Log.w(TAG, "TTS init failed: $status")
             }
         }
+
         // Phase 1 mic test: debug builds only, until Phase 2 adds real listening.
         if (BuildConfig.DEBUG) mic = MicProbe(this) { level, status -> face.post { face.setMic(level, status) } }.also { it.start() }
     }
 
     override fun onDreamingStopped() {
+        if (started) {
+            started = false
+            handler.removeCallbacks(tick)
+            sensors.unregisterListener(this)
+            audio.removeOnModeChangedListener(modeListener)
+            unregisterReceiver(receiver)
+        }
         mic?.stop()
         mic = null
+        ttsReady = false
         tts?.shutdown()
         tts = null
         boost?.release()
@@ -52,7 +134,99 @@ class BuddyDream : DreamService() {
         super.onDreamingStopped()
     }
 
+    override fun onSensorChanged(event: SensorEvent) {
+        val v = event.values
+        when (motion.onSample(v[0], v[1], v[2], event.timestamp / 1_000_000)) {
+            MotionDetector.Event.SHAKE -> {
+                Log.i(TAG, "shake")
+                face.react(Mood.DIZZY, 2500)
+                say("Whoa!")
+            }
+            MotionDetector.Event.FACE_DOWN -> update { copy(faceDown = true) }
+            MotionDetector.Event.FACE_UP -> update { copy(faceDown = false) }
+            null -> Unit
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+
+    /** Applies a change to what Pip knows, and acts on what it means. */
+    private fun update(change: Signals.() -> Signals) {
+        val old = signals
+        val new = old.change()
+        if (new == old) return
+        signals = new
+        face.signals = new
+        Log.i(TAG, "signals $new")
+        if (canSpeak(old) && !canSpeak(new)) tts?.stop()
+        if (old.faceDown != new.faceDown) isScreenBright = !new.faceDown // face down: dim, nobody is looking
+    }
+
+    private fun say(text: String) {
+        if (ttsReady && canSpeak(signals)) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, ttsParams, text)
+    }
+
+    private fun focusStartedAt() = focusStore.getLong(KEY_FOCUS_STARTED, 0)
+
+    private fun toggleFocus() {
+        val now = System.currentTimeMillis()
+        if (focusPhase(focusStartedAt(), now) == FocusPhase.IDLE) {
+            focusStore.edit().putLong(KEY_FOCUS_STARTED, now).apply()
+            Log.i(TAG, "focus started")
+            face.react(Mood.HAPPY, 1200)
+            say("Let's focus for 25 minutes.")
+        } else {
+            focusStore.edit().clear().apply()
+            Log.i(TAG, "focus stopped")
+            say("Okay, focus stopped.")
+        }
+        refreshFocus(announce = false)
+    }
+
+    /** Updates the hour, the focus phase and the timer readout; speaks at the end of focus and of the break. */
+    private fun refreshFocus(announce: Boolean) {
+        val now = System.currentTimeMillis()
+        val startedAt = focusStartedAt()
+        val phase = focusPhase(startedAt, now)
+        update { copy(hour = LocalTime.now().hour, focus = phase) }
+        val left = clockText(focusRemainingMs(startedAt, now))
+        face.focusText = when (phase) {
+            FocusPhase.FOCUS -> "focus $left"
+            FocusPhase.BREAK -> "break $left"
+            FocusPhase.IDLE -> ""
+        }
+        if (announce && phase != lastPhase) {
+            Log.i(TAG, "focus $lastPhase -> $phase")
+            if (phase == FocusPhase.BREAK) {
+                face.react(Mood.HAPPY, 2500)
+                say("Time for a break. Nice work!")
+            } else if (phase == FocusPhase.IDLE) {
+                focusStore.edit().clear().apply()
+                say("Break's over. Ready when you are.")
+            }
+        }
+        lastPhase = phase
+    }
+
+    private fun isDnd() = notifications.currentInterruptionFilter.let {
+        it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+    }
+
+    private fun isCallMode(mode: Int) = mode in CALL_MODES
+
+    private fun batteryPct(intent: Intent?): Int {
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        return if (level >= 0 && scale > 0) level * 100 / scale else 100
+    }
+
     private companion object {
+        const val TAG = "DeskBuddy"
         const val VOICE_BOOST_MB = 800 // +8 dB, tuned by ear on the Pixel 7a speaker
+        const val KEY_FOCUS_STARTED = "started_at"
+        val CALL_MODES = setOf(
+            AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION,
+            AudioManager.MODE_CALL_SCREENING, AudioManager.MODE_CALL_REDIRECT, AudioManager.MODE_COMMUNICATION_REDIRECT,
+        )
     }
 }

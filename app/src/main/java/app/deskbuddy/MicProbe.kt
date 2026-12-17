@@ -43,7 +43,11 @@ class MicProbe(private val ctx: Context, private val onLevel: (Float, String) ->
         val rec = try {
             AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT, max(minBytes, RATE)) // at least 0.5 s of buffer
-        } catch (e: Exception) { // SecurityException or IllegalArgumentException
+        } catch (e: SecurityException) { // permission revoked after start()
+            Log.e(TAG, "AudioRecord failed", e)
+            onLevel(0f, "mic: no permission")
+            return
+        } catch (e: IllegalArgumentException) {
             Log.e(TAG, "AudioRecord failed", e)
             onLevel(0f, "mic: ${e.javaClass.simpleName}")
             return
