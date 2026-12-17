@@ -44,13 +44,13 @@ class HindiTest {
     fun shortWordsAreUnstressed() {
         assertEquals("hɛ̃", Hindi.word("हैं"))
         assertEquals("me\u0303ː", Hindi.word("में"))
-        assertEquals("pˈɪp", Hindi.word("पिप"))
+        assertEquals("ʋˈɔli", Hindi.word("वॉली"))
     }
 
     @Test
     fun mixedSentences() {
         val p = Phonemizer(mapOf("break" to "bɹˈAk", "time" to "tˈIm"))
-        assertEquals(listOf("sʊpɾəbʰˈaːt!", "mɛ̃ pˈɪp hu\u0303."), p.sentences("सुप्रभात! मैं पिप हूँ।"))
+        assertEquals(listOf("sʊpɾəbʰˈaːt!", "mɛ̃ wˈɔli hu\u0303."), p.sentences("सुप्रभात! मैं वॉली हूँ।"))
         assertEquals(listOf("bɹˈAk tˈIm!", "tʰˈoːɽaː pˈaːni pˈiː lˈoː."), p.sentences("Break time! थोड़ा पानी पी लो।"))
     }
 }

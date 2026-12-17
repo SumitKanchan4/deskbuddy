@@ -2,8 +2,8 @@ package app.deskbuddy
 
 import android.content.Context
 
-/** The language Pip speaks, chosen in the DeskBuddy app. */
-enum class PipLanguage(val label: String) {
+/** The language Wall-E speaks, chosen in the DeskBuddy app. */
+enum class BuddyLanguage(val label: String) {
     HINDI("हिंदी (Hindi)"),
     HINGLISH("Hinglish"),
     ENGLISH("English"),
@@ -12,27 +12,27 @@ enum class PipLanguage(val label: String) {
 private const val PREFS = "settings"
 private const val KEY_LANGUAGE = "language"
 
-/** Pip speaks Hinglish until another language is chosen. */
-fun pipLanguage(context: Context): PipLanguage {
+/** Wall-E speaks Hinglish until another language is chosen. */
+fun buddyLanguage(context: Context): BuddyLanguage {
     val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LANGUAGE, null)
-    return PipLanguage.entries.firstOrNull { it.name == saved } ?: PipLanguage.HINGLISH
+    return BuddyLanguage.entries.firstOrNull { it.name == saved } ?: BuddyLanguage.HINGLISH
 }
 
-fun setPipLanguage(context: Context, language: PipLanguage) {
+fun setBuddyLanguage(context: Context, language: BuddyLanguage) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LANGUAGE, language.name).apply()
 }
 
 /**
- * Everything Pip says, in one language. Hindi is written in Devanagari and English in Latin letters;
+ * Everything Wall-E says, in one language. Hindi is written in Devanagari and English in Latin letters;
  * Hinglish mixes the two the way people speak, and each word is pronounced by its own script's rules.
- * The Hindi avoids verb forms that would assume anyone's gender, Pip's or the listener's.
+ * The Hindi avoids verb forms that would assume anyone's gender, Wall-E's or the listener's.
  */
 class Lines(
     private val morning: String,
     private val afternoon: String,
     private val evening: String,
     private val night: String,
-    /** Pip's voice takes its tone from the whole sentence, so reactions are full exclamations, not one word. */
+    /** Wall-E's voice takes its tone from the whole sentence, so reactions are full exclamations, not one word. */
     val shakes: List<String>,
     val focusStart: String,
     val focusStop: String,
@@ -57,7 +57,7 @@ class Lines(
         return choices[pick(choices.size)]
     }
 
-    /** Lines Pip says often enough to be worth preparing ahead, so reactions don't lag. */
+    /** Lines Wall-E says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes + listOf(focusStart, focusStop, breakStart, breakEnd)
 
     companion object {
@@ -65,10 +65,10 @@ class Lines(
         const val RADHE_RADHE = "राधे राधे!"
 
         val HINDI = Lines(
-            morning = "सुप्रभात, मैं पिप हूँ।",
-            afternoon = "मैं पिप हूँ।",
-            evening = "शुभ संध्या, मैं पिप हूँ।",
-            night = "इतनी रात? मैं पिप हूँ, साथ देने के लिए।",
+            morning = "सुप्रभात, मैं $BUDDY_NAME_HINDI हूँ।",
+            afternoon = "मैं $BUDDY_NAME_HINDI हूँ।",
+            evening = "शुभ संध्या, मैं $BUDDY_NAME_HINDI हूँ।",
+            night = "इतनी रात? मैं $BUDDY_NAME_HINDI हूँ, साथ देने के लिए।",
             shakes = listOf(
                 "अरे बाप रे! सब कुछ घूम रहा है!",
                 "उई माँ! मुझे चक्कर आ रहे हैं!",
@@ -82,10 +82,10 @@ class Lines(
         )
 
         val HINGLISH = Lines(
-            morning = "Good morning, मैं पिप हूँ।",
-            afternoon = "Good afternoon, मैं पिप हूँ।",
-            evening = "Good evening, मैं पिप हूँ।",
-            night = "इतनी late night? मैं पिप हूँ, company देने के लिए।",
+            morning = "Good morning, मैं $BUDDY_NAME_HINDI हूँ।",
+            afternoon = "Good afternoon, मैं $BUDDY_NAME_HINDI हूँ।",
+            evening = "Good evening, मैं $BUDDY_NAME_HINDI हूँ।",
+            night = "इतनी late night? मैं $BUDDY_NAME_HINDI हूँ, company देने के लिए।",
             shakes = listOf(
                 "Whoa whoa! सब कुछ घूम रहा है!",
                 "उई माँ! I'm so dizzy!",
@@ -114,10 +114,10 @@ class Lines(
             breakEnd = "Break's over. Ready when you are.",
         )
 
-        fun of(language: PipLanguage) = when (language) {
-            PipLanguage.HINDI -> HINDI
-            PipLanguage.HINGLISH -> HINGLISH
-            PipLanguage.ENGLISH -> ENGLISH
+        fun of(language: BuddyLanguage) = when (language) {
+            BuddyLanguage.HINDI -> HINDI
+            BuddyLanguage.HINGLISH -> HINGLISH
+            BuddyLanguage.ENGLISH -> ENGLISH
         }
     }
 }

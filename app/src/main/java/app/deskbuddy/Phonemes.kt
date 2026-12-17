@@ -1,7 +1,7 @@
 package app.deskbuddy
 
 /*
- * Text preparation for Pip's Kokoro voice. The engine's own front end only reads whole words from its
+ * Text preparation for Wall-E's Kokoro voice. The engine's own front end only reads whole words from its
  * dictionary and silently skips everything else, so DeskBuddy turns text into phonemes itself:
  * numbers become words, words come from the dictionary (with plural, past-tense and -ing endings
  * added by rule), compounds are split, and unknown names get a spelling-based guess.
@@ -147,7 +147,8 @@ class Phonemizer(
         }
         val tokens = TOKEN.findAll(normalizeForSpeech(text)).map { it.value }.toList()
         val phones = tokens.map { tok ->
-            if (tok[0].isLetter() || tok[0] == '\'' || Hindi.isHindi(tok)) {
+            if (tok.equals(BUDDY_NAME, ignoreCase = true) || tok == BUDDY_NAME_HINDI) BUDDY_NAME_SOUND
+            else if (tok[0].isLetter() || tok[0] == '\'' || Hindi.isHindi(tok)) {
                 tok.split('-').filter { p -> p.any { it.isLetter() } }.joinToString(" ") { if (Hindi.isHindi(it)) Hindi.word(it) else word(it) }
             }
             else null

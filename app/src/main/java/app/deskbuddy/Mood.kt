@@ -2,10 +2,10 @@ package app.deskbuddy
 
 import java.util.Locale
 
-/** Everything Pip's face can show. */
+/** Everything Wall-E's face can show. */
 enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED }
 
-/** What Pip knows about the phone and the day, apart from touches. */
+/** What Wall-E knows about the phone and the day, apart from touches. */
 data class Signals(
     val hour: Int,
     val batteryPct: Int = 100,
@@ -22,8 +22,8 @@ fun isMorning(hour: Int) = hour in 5..11
 fun isNight(hour: Int) = hour >= 22 || hour < 5
 
 /**
- * Pip's resting mood, before any touch reaction. Earlier rules win:
- * calls and face down hush Pip, focus comes next, then tiredness, then Do Not Disturb, then the time of day.
+ * Wall-E's resting mood, before any touch reaction. Earlier rules win:
+ * calls and face down hush Wall-E, focus comes next, then tiredness, then Do Not Disturb, then the time of day.
  */
 fun baseMood(s: Signals, idleMs: Long): Mood = when {
     s.inCall || s.faceDown -> Mood.QUIET
@@ -36,7 +36,7 @@ fun baseMood(s: Signals, idleMs: Long): Mood = when {
     else -> Mood.NEUTRAL
 }
 
-/** Pip never talks over a call, during Do Not Disturb, or while face down. */
+/** Wall-E never talks over a call, during Do Not Disturb, or while face down. */
 fun canSpeak(s: Signals) = !s.inCall && !s.dnd && !s.faceDown
 
 enum class FocusPhase { IDLE, FOCUS, BREAK }
