@@ -2,8 +2,8 @@ package app.deskbuddy
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -14,10 +14,11 @@ import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Setup screen: Kubo's language, a shortcut to the screen saver settings, and the mic test permission in debug builds. */
+/** Setup screen: Kubo's language, the microphone, and a shortcut to the screen saver settings. */
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
+    private lateinit var micButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,10 +42,11 @@ class MainActivity : Activity() {
                     setOnCheckedChangeListener { _, checked -> if (checked) setBuddyLanguage(context, language) }
                 })
             })
-            if (BuildConfig.DEBUG) addView(Button(context).apply {
-                text = "Allow microphone (mic test)"
-                setOnClickListener { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
-            })
+            micButton = Button(context).apply {
+                text = "Let $BUDDY_NAME hear you"
+                setOnClickListener { explainMic() }
+            }
+            addView(micButton)
             addView(Button(context).apply {
                 text = "Open screen saver settings"
                 setOnClickListener { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
@@ -68,23 +70,43 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    /** Says what the mic is for before Android asks. Only "Allow" goes on; leaving in any other way is a no. */
+    private fun explainMic() {
+        AlertDialog.Builder(this)
+            .setTitle("$BUDDY_NAME and the microphone")
+            .setMessage(
+                "DeskBuddy uses the microphone so you can talk to $BUDDY_NAME.\n\n" +
+                    "• It opens only when you double-tap $BUDDY_NAME's face on the screen saver, and closes when you stop " +
+                    "talking, or after a few seconds of silence.\n" +
+                    "• Your words are turned into text on this phone, used for that one request, and then forgotten. " +
+                    "Nothing is recorded, saved or sent anywhere.\n" +
+                    "• Android shows a green dot whenever the microphone is on."
+            )
+            .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
     private fun refresh() {
-        var text = "$BUDDY_NAME keeps you company as your screen saver while the phone charges.\n\n" +
+        micButton.visibility = if (Ears.allowed(this)) View.GONE else View.VISIBLE
+        status.text = "$BUDDY_NAME keeps you company as your screen saver while the phone charges.\n\n" +
             "Choose DeskBuddy in screen saver settings and set it to start while charging.\n\n" +
             "Playing with $BUDDY_NAME:\n" +
             "• Tap: a smile\n" +
-            "• Double-tap: a surprise\n" +
+            "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “stop the timer”, “what time is it?” or " +
+            "“be quiet”, in English, Hindi or Hinglish\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
             "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
             "• Lay it face down: $BUDDY_NAME hushes\n" +
             "• Two-finger tap: start or stop a 25-minute focus session, then a 5-minute break\n\n" +
-            "$BUDDY_NAME stays quiet during calls and Do Not Disturb.\n\n" +
-            "Voice: " + if (KokoroVoice.installed(this)) "$BUDDY_NAME's own voice, made on this phone.\n"
-            else "Android's voice ($BUDDY_NAME's own voice isn't installed).\n"
-        if (BuildConfig.DEBUG) {
-            val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            text += "\nMic test (debug builds only): ${if (mic) "allowed" else "not allowed yet"}\n"
-        }
-        status.text = text
+            "$BUDDY_NAME stays quiet during calls and Do Not Disturb. After “be quiet”, double-tap to talk again.\n\n" +
+            "Voice: " + (if (KokoroVoice.installed(this)) "$BUDDY_NAME's own voice, made on this phone.\n"
+            else "Android's voice ($BUDDY_NAME's own voice isn't installed).\n") +
+            "Listening: " + when {
+                !Ears.installed(this) -> "the speech model isn't installed.\n"
+                !Ears.allowed(this) -> "off. Use the button below to turn it on. If Android doesn't ask, allow the " +
+                    "microphone in Settings > Apps > DeskBuddy > Permissions.\n"
+                else -> "on, after a double-tap. Speech is understood on this phone.\n"
+            }
     }
 }

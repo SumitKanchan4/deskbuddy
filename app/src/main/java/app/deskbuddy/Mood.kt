@@ -3,7 +3,7 @@ package app.deskbuddy
 import java.util.Locale
 
 /** Everything Kubo's face can show. */
-enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED }
+enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED, LISTENING }
 
 /** What Kubo knows about the phone and the day, apart from touches. */
 data class Signals(
@@ -13,6 +13,8 @@ data class Signals(
     val dnd: Boolean = false,
     val faceDown: Boolean = false,
     val focus: FocusPhase = FocusPhase.IDLE,
+    /** Asked to be quiet, until you talk to Kubo again. */
+    val hushed: Boolean = false,
 )
 
 const val LOW_BATTERY_PCT = 20
@@ -23,21 +25,24 @@ fun isNight(hour: Int) = hour >= 22 || hour < 5
 
 /**
  * Kubo's resting mood, before any touch reaction. Earlier rules win:
- * calls and face down hush Kubo, focus comes next, then tiredness, then Do Not Disturb, then the time of day.
+ * calls and face down hush Kubo, focus comes next, then tiredness, then Do Not Disturb or being told to hush, then the time of day.
  */
 fun baseMood(s: Signals, idleMs: Long): Mood = when {
     s.inCall || s.faceDown -> Mood.QUIET
     s.focus == FocusPhase.FOCUS -> Mood.FOCUSED
     s.focus == FocusPhase.BREAK -> Mood.CHEERFUL
     isNight(s.hour) || s.batteryPct <= LOW_BATTERY_PCT -> Mood.SLEEPY
-    s.dnd -> Mood.QUIET
+    s.dnd || s.hushed -> Mood.QUIET
     idleMs >= IDLE_SLEEP_MS -> Mood.SLEEPY
     isMorning(s.hour) -> Mood.CHEERFUL
     else -> Mood.NEUTRAL
 }
 
-/** Kubo never talks over a call, during Do Not Disturb, or while face down. */
-fun canSpeak(s: Signals) = !s.inCall && !s.dnd && !s.faceDown
+/** Kubo never talks over a call, during Do Not Disturb, while face down, or after being told to hush. */
+fun canSpeak(s: Signals) = !s.inCall && !s.dnd && !s.faceDown && !s.hushed
+
+/** The mic stays shut during calls and while the phone lies face down. */
+fun canListen(s: Signals) = !s.inCall && !s.faceDown
 
 enum class FocusPhase { IDLE, FOCUS, BREAK }
 

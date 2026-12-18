@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- To hear you after a double-tap on Kubo. Asked for only after the explanation in MainActivity. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Needed since Android 11 so TextToSpeech can find the installed engine. -->
     <queries>
         <intent>

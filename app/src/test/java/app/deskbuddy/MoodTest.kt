@@ -54,6 +54,16 @@ class MoodTest {
         assertFalse(canSpeak(afternoon.copy(inCall = true)))
         assertFalse(canSpeak(afternoon.copy(dnd = true)))
         assertFalse(canSpeak(afternoon.copy(faceDown = true)))
+        assertFalse(canSpeak(afternoon.copy(hushed = true)))
+    }
+
+    @Test
+    fun hushedLooksQuietAndStillListens() {
+        assertEquals(Mood.QUIET, baseMood(afternoon.copy(hushed = true), 0))
+        assertEquals(Mood.FOCUSED, baseMood(afternoon.copy(hushed = true, focus = FocusPhase.FOCUS), 0))
+        assertTrue(canListen(afternoon.copy(hushed = true, dnd = true)))
+        assertFalse(canListen(afternoon.copy(inCall = true)))
+        assertFalse(canListen(afternoon.copy(faceDown = true)))
     }
 
     @Test

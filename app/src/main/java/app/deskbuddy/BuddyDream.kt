@@ -21,8 +21,8 @@ import kotlin.random.Random
 
 /**
  * The screen saver: shows Kubo, greets you once in Kubo's own voice (Kokoro, or Android's voice as a fallback),
- * reacts to the phone's state and motion, runs the focus timer, and runs the mic test in debug builds.
- * Uses no permissions: battery, Do Not Disturb, call state and the accelerometer are all open to apps.
+ * reacts to the phone's state and motion, runs the focus timer, and listens for a command after a double-tap.
+ * Only listening needs a permission: battery, Do Not Disturb, call state and the accelerometer are open to apps.
  */
 class BuddyDream : DreamService(), SensorEventListener {
 
@@ -33,7 +33,8 @@ class BuddyDream : DreamService(), SensorEventListener {
     private lateinit var focusStore: SharedPreferences
 
     private var voice: BuddyVoice? = null
-    private var mic: MicProbe? = null
+    private var ears: Ears? = null
+    private var listening = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val motion = MotionDetector()
@@ -68,6 +69,8 @@ class BuddyDream : DreamService(), SensorEventListener {
         isFullscreen = true
         face = FaceView(this)
         face.onFocusToggle = ::toggleFocus
+        face.onTalk = ::toggleTalk
+        face.hearingLevel = { ears?.level ?: 0f }
         face.voiceLevel = { voice?.level() ?: 0f }
         setContentView(face)
     }
@@ -111,8 +114,8 @@ class BuddyDream : DreamService(), SensorEventListener {
             voice = SystemVoice(this, language, ::greet)
         }
 
-        // Phase 1 mic test: debug builds only, until Phase 2 adds real listening.
-        if (BuildConfig.DEBUG) mic = MicProbe(this) { level, status -> face.post { face.setMic(level, status) } }.also { it.start() }
+        // Loads the speech models now, so the first double-tap doesn't wait for them. The mic stays shut.
+        if (Ears.allowed(this) && Ears.installed(this)) ears = Ears(this)
     }
 
     override fun onDreamingStopped() {
@@ -123,8 +126,9 @@ class BuddyDream : DreamService(), SensorEventListener {
             audio.removeOnModeChangedListener(modeListener)
             unregisterReceiver(receiver)
         }
-        mic?.stop()
-        mic = null
+        stopListening()
+        ears?.release()
+        ears = null
         voice?.release()
         voice = null
         super.onDreamingStopped()
@@ -155,11 +159,57 @@ class BuddyDream : DreamService(), SensorEventListener {
         face.signals = new
         Log.i(TAG, "signals $new")
         if (canSpeak(old) && !canSpeak(new)) voice?.stop()
+        if (!canListen(new)) stopListening()
         if (old.faceDown != new.faceDown) isScreenBright = !new.faceDown // face down: dim, nobody is looking
     }
 
     private fun say(text: String) {
-        if (canSpeak(signals)) voice?.say(text)
+        if (!canSpeak(signals)) return
+        stopListening() // Kubo must not hear its own voice
+        voice?.say(text)
+    }
+
+    /** Answers you out loud, or in writing when Kubo has to stay quiet. */
+    private fun answer(text: String) {
+        if (canSpeak(signals)) say(text) else face.show(text)
+    }
+
+    /** A double-tap opens the mic for one phrase; another one while it's open closes it. */
+    private fun toggleTalk() {
+        if (listening) return stopListening()
+        if (!canListen(signals)) return
+        update { copy(hushed = false) } // talking to Kubo ends the hush
+        val ears = ears ?: return answer(lines.cannotHear)
+        voice?.stop()
+        listening = true
+        ears.listen(onOpen = { face.listening = true }) { text ->
+            stopListening()
+            onHeard(text)
+        }
+    }
+
+    private fun stopListening() {
+        if (!listening) return
+        listening = false
+        face.listening = false
+        ears?.stop()
+    }
+
+    private fun onHeard(text: String?) {
+        if (text == null) return answer(lines.cannotHear)
+        if (text.isEmpty()) return face.react(Mood.HAPPY, 1500) // nobody spoke: just smile
+        val command = parseCommand(text)
+        Log.i(TAG, "command $command" + if (BuildConfig.DEBUG) " from \"$text\"" else "") // your words only in debug builds
+        when (command) {
+            Command.TIME -> answer(lines.time(LocalTime.now()))
+            Command.FOCUS_START -> if (signals.focus == FocusPhase.FOCUS) answer(lines.focusAlready) else startFocus()
+            Command.FOCUS_STOP -> stopFocus()
+            Command.HUSH -> {
+                face.react(Mood.QUIET, 3000)
+                update { copy(hushed = true) }
+            }
+            null -> answer(lines.notUnderstood)
+        }
     }
 
     // No hello in the middle of a focus session.
@@ -177,17 +227,21 @@ class BuddyDream : DreamService(), SensorEventListener {
     private fun focusStartedAt() = focusStore.getLong(KEY_FOCUS_STARTED, 0)
 
     private fun toggleFocus() {
-        val now = System.currentTimeMillis()
-        if (focusPhase(focusStartedAt(), now) == FocusPhase.IDLE) {
-            focusStore.edit().putLong(KEY_FOCUS_STARTED, now).apply()
-            Log.i(TAG, "focus started")
-            face.react(Mood.HAPPY, 1200)
-            say(lines.focusStart)
-        } else {
-            focusStore.edit().clear().apply()
-            Log.i(TAG, "focus stopped")
-            say(lines.focusStop)
-        }
+        if (focusPhase(focusStartedAt(), System.currentTimeMillis()) == FocusPhase.IDLE) startFocus() else stopFocus()
+    }
+
+    private fun startFocus() {
+        focusStore.edit().putLong(KEY_FOCUS_STARTED, System.currentTimeMillis()).apply()
+        Log.i(TAG, "focus started")
+        face.react(Mood.HAPPY, 1200)
+        say(lines.focusStart)
+        refreshFocus(announce = false)
+    }
+
+    private fun stopFocus() {
+        focusStore.edit().clear().apply()
+        Log.i(TAG, "focus stopped")
+        say(lines.focusStop)
         refreshFocus(announce = false)
     }
 
