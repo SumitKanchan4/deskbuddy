@@ -361,11 +361,17 @@ class FaceView(context: Context) : View(context) {
             c.restore()
         } else if (focusText.isNotEmpty()) c.drawText(focusText, cx, cy + s * 0.34f, timerPaint)
 
-        postInvalidateOnAnimation()
+        // Drawing 90 times a second cost four times as much power as listening, so a resting face gets fewer frames.
+        if (resting()) postInvalidateDelayed(RESTING_FRAME_MS) else postInvalidateOnAnimation()
     }
+
+    /** Nothing quick is going on: only the slow drift and the glow move. */
+    private fun resting() = !touching && !listening && reaction == null && blinkStart < 0 && talk < 0.01f &&
+        abs(targetX - lookX) + abs(targetY - lookY) < 0.01f
 
     private companion object {
         const val BLINK_MS = 180L
+        const val RESTING_FRAME_MS = 33L // about 30 a second
         const val TWO_FINGER_TAP_MS = 400L
     }
 }
