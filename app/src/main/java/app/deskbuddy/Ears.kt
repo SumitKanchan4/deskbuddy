@@ -34,7 +34,7 @@ class Ears(context: Context) {
 
     private val dir = modelDir(context)
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "KuboEars") }
 
     // Both belong to the worker thread.
     private var model: OfflineRecognizer? = null
@@ -120,7 +120,11 @@ class Ears(context: Context) {
             vad.reset()
             val recent = FloatArray(WINDOW * 480) // the last 15 s, in a ring
             val buf = ShortArray(WINDOW)
-            var total = 0L
+            val gate = QuietGate()
+            val held = ArrayDeque<FloatArray>() // not passed on yet
+            var read = 0
+            var skipped = 0
+            var total = 0L // samples passed on, which is how the detector counts
             var awake = !wakeFirst
             var awakeSince = 0L
             if (awake) post(t, onOpen)
@@ -128,12 +132,26 @@ class Ears(context: Context) {
                 val n = mic.read(buf, 0, WINDOW)
                 check(n == WINDOW) { "mic read returned $n" }
                 val window = FloatArray(WINDOW) { buf[it] / 32768f }
-                window.copyInto(recent, (total % recent.size).toInt())
-                total += WINDOW
-                vad.acceptWaveform(window)
+                val loudness = frameLevels(window, WINDOW)[0]
+                held.addLast(window)
+                if (BuildConfig.DEBUG && ++read % A_MINUTE == 0) {
+                    Log.i(TAG, "quiet ${skipped * 100 / A_MINUTE}% of the last minute, room level ${gate.floor}")
+                    skipped = 0
+                }
+                if (!awake && !gate.open(loudness) && !vad.isSpeechDetected()) {
+                    skipped++
+                    if (held.size > HELD) held.removeFirst()
+                    continue // nothing to hear, so the detector can rest
+                }
+                while (held.isNotEmpty()) {
+                    val w = held.removeFirst()
+                    w.copyInto(recent, (total % recent.size).toInt())
+                    total += WINDOW
+                    vad.acceptWaveform(w)
+                }
                 val text = writeDown(vad, recent, total)
                 if (awake) {
-                    level = frameLevels(window, WINDOW)[0]
+                    level = loudness
                     if (text.isNotEmpty()) {
                         val request = afterWakePhrase(text) ?: text
                         if (request.isNotEmpty()) return request
@@ -198,6 +216,8 @@ class Ears(context: Context) {
         private const val TAG = "DeskBuddyEars"
         private const val RATE = 16000
         private const val WINDOW = 512 // 32 ms, what the speech detector takes at a time
+        private const val HELD = 16 // half a second, so a word's soft start isn't lost
+        private const val A_MINUTE = 60 * RATE / WINDOW
         private const val WAIT_S = 6 // how long to wait for someone to start talking
         private const val MAX_S = 12
         private const val MODEL = "hi/model.int8.onnx"
@@ -220,5 +240,29 @@ class Ears(context: Context) {
 
         fun allowed(context: Context) =
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    }
+}
+
+/**
+ * Tells when a quiet room stops being quiet, which costs far less than running the speech detector all the time. It
+ * learns how loud the room is at rest and opens at twice that, for at least a second, so the detector also hears the
+ * speech end. In a room louder than [CAP] it stays open.
+ */
+class QuietGate {
+    /** How loud the room is at rest. */
+    var floor = MIN
+        private set
+    private var openFor = 0
+
+    /** Takes the loudness of the next 32 ms; true if it should be listened to. */
+    fun open(level: Float): Boolean {
+        floor = if (level < floor) max(MIN, floor + (level - floor) * 0.1f) else min(CAP, floor * 1.002f)
+        if (level > floor * 2) openFor = 31 else if (openFor > 0) openFor--
+        return openFor > 0
+    }
+
+    private companion object {
+        const val MIN = 0.0001f
+        const val CAP = 0.004f
     }
 }
