@@ -52,6 +52,15 @@ class LinesTest {
     }
 
     @Test
+    fun saysHowLongTheFocusIs() {
+        fun at(m: Int) = all.map { it.focusStart(m) }
+        assertEquals(listOf("चलो, दस मिनट ध्यान लगाते हैं।", "चलो, 10 minutes focus करते हैं।", "Let's focus for 10 minutes."), at(10))
+        assertEquals("Let's focus for 1 minute.", Lines.ENGLISH.focusStart(1))
+        assertEquals("चलो, एक घंटा तीस मिनट ध्यान लगाते हैं।", Lines.HINDI.focusStart(90))
+        assertEquals("चलो, दो घंटे ध्यान लगाते हैं।", Lines.HINDI.focusStart(120))
+    }
+
+    @Test
     fun tellsTheTimeInEachLanguage() {
         fun at(h: Int, m: Int) = all.map { it.time(LocalTime.of(h, m)) }
         assertEquals(listOf("अभी चार बजकर पैंतीस मिनट हुए हैं।", "अभी 4:35 हो रहे हैं।", "It's 4:35."), at(16, 35))

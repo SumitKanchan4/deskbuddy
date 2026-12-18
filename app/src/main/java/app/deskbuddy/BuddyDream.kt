@@ -21,7 +21,7 @@ import kotlin.random.Random
 
 /**
  * The screen saver: shows Kubo, greets you once in Kubo's own voice (Kokoro, or Android's voice as a fallback),
- * reacts to the phone's state and motion, runs the focus timer, and listens for a command after a double-tap.
+ * reacts to the phone's state and motion, runs the focus timer, and listens for a command after a double-tap or "Hey Kubo".
  * Only listening needs a permission: battery, Do Not Disturb, call state and the accelerometer are open to apps.
  */
 class BuddyDream : DreamService(), SensorEventListener {
@@ -35,6 +35,8 @@ class BuddyDream : DreamService(), SensorEventListener {
     private var voice: BuddyVoice? = null
     private var ears: Ears? = null
     private var listening = false
+    private var waiting = false // for "Hey Kubo", with the mic open
+    private var wakePhrase = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val motion = MotionDetector()
@@ -59,6 +61,7 @@ class BuddyDream : DreamService(), SensorEventListener {
     private val tick = object : Runnable {
         override fun run() {
             refreshFocus(announce = true)
+            waitForWakePhrase()
             handler.postDelayed(this, 1000)
         }
     }
@@ -92,7 +95,7 @@ class BuddyDream : DreamService(), SensorEventListener {
             ?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
 
         val startedAt = focusStartedAt()
-        lastPhase = focusPhase(startedAt, System.currentTimeMillis())
+        lastPhase = focusPhase(startedAt, System.currentTimeMillis(), focusMs())
         if (lastPhase == FocusPhase.IDLE && startedAt > 0) focusStore.edit().clear().apply()
         update {
             copy(batteryPct = batteryPct(battery), inCall = isCallMode(audio.mode), dnd = isDnd(), focus = lastPhase)
@@ -114,8 +117,9 @@ class BuddyDream : DreamService(), SensorEventListener {
             voice = SystemVoice(this, language, ::greet)
         }
 
-        // Loads the speech models now, so the first double-tap doesn't wait for them. The mic stays shut.
+        // Loads the speech models now, so the first double-tap doesn't wait for them.
         if (Ears.allowed(this) && Ears.installed(this)) ears = Ears(this)
+        wakePhrase = Ears.wakePhraseOn(this)
     }
 
     override fun onDreamingStopped() {
@@ -181,16 +185,36 @@ class BuddyDream : DreamService(), SensorEventListener {
         update { copy(hushed = false) } // talking to Kubo ends the hush
         val ears = ears ?: return answer(lines.cannotHear)
         voice?.stop()
+        waiting = false
         listening = true
-        ears.listen(onOpen = { face.listening = true }) { text ->
+        ears.listen(wakeFirst = false, onOpen = { face.listening = true }) { text ->
             stopListening()
             onHeard(text)
         }
     }
 
+    /** Opens the mic for "Hey Kubo" if that's turned on. Called every second, so it goes on after anything that stopped it. */
+    private fun waitForWakePhrase() {
+        val ears = ears ?: return
+        if (!wakePhrase || listening || waiting || !canListen(signals) || voice?.busy() == true) return
+        waiting = true
+        ears.listen(wakeFirst = true, onOpen = {
+            Log.i(TAG, "heard the wake phrase")
+            waiting = false
+            listening = true
+            face.listening = true
+            update { copy(hushed = false) }
+        }) { text ->
+            val called = listening
+            stopListening()
+            if (called) onHeard(text) // a mic error while waiting stays silent
+        }
+    }
+
     private fun stopListening() {
-        if (!listening) return
+        if (!listening && !waiting) return
         listening = false
+        waiting = false
         face.listening = false
         ears?.stop()
     }
@@ -202,7 +226,8 @@ class BuddyDream : DreamService(), SensorEventListener {
         Log.i(TAG, "command $command" + if (BuildConfig.DEBUG) " from \"$text\"" else "") // your words only in debug builds
         when (command) {
             Command.TIME -> answer(lines.time(LocalTime.now()))
-            Command.FOCUS_START -> if (signals.focus == FocusPhase.FOCUS) answer(lines.focusAlready) else startFocus()
+            Command.FOCUS_START -> if (signals.focus == FocusPhase.FOCUS) answer(lines.focusAlready)
+                else startFocus(parseMinutes(text) ?: FOCUS_MIN)
             Command.FOCUS_STOP -> stopFocus()
             Command.HUSH -> {
                 face.react(Mood.QUIET, 3000)
@@ -226,15 +251,19 @@ class BuddyDream : DreamService(), SensorEventListener {
 
     private fun focusStartedAt() = focusStore.getLong(KEY_FOCUS_STARTED, 0)
 
+    private fun focusMs() = focusStore.getLong(KEY_FOCUS_LENGTH, FOCUS_MS)
+
     private fun toggleFocus() {
-        if (focusPhase(focusStartedAt(), System.currentTimeMillis()) == FocusPhase.IDLE) startFocus() else stopFocus()
+        val phase = focusPhase(focusStartedAt(), System.currentTimeMillis(), focusMs())
+        if (phase == FocusPhase.IDLE) startFocus(FOCUS_MIN) else stopFocus()
     }
 
-    private fun startFocus() {
-        focusStore.edit().putLong(KEY_FOCUS_STARTED, System.currentTimeMillis()).apply()
-        Log.i(TAG, "focus started")
+    private fun startFocus(minutes: Int) {
+        focusStore.edit().putLong(KEY_FOCUS_STARTED, System.currentTimeMillis())
+            .putLong(KEY_FOCUS_LENGTH, minutes * 60_000L).apply()
+        Log.i(TAG, "focus started, $minutes min")
         face.react(Mood.HAPPY, 1200)
-        say(lines.focusStart)
+        say(lines.focusStart(minutes))
         refreshFocus(announce = false)
     }
 
@@ -249,9 +278,9 @@ class BuddyDream : DreamService(), SensorEventListener {
     private fun refreshFocus(announce: Boolean) {
         val now = System.currentTimeMillis()
         val startedAt = focusStartedAt()
-        val phase = focusPhase(startedAt, now)
+        val phase = focusPhase(startedAt, now, focusMs())
         update { copy(hour = LocalTime.now().hour, focus = phase) }
-        val left = clockText(focusRemainingMs(startedAt, now))
+        val left = clockText(focusRemainingMs(startedAt, now, focusMs()))
         face.focusText = when (phase) {
             FocusPhase.FOCUS -> "focus $left"
             FocusPhase.BREAK -> "break $left"
@@ -285,6 +314,7 @@ class BuddyDream : DreamService(), SensorEventListener {
     private companion object {
         const val TAG = "DeskBuddy"
         const val KEY_FOCUS_STARTED = "started_at"
+        const val KEY_FOCUS_LENGTH = "length_ms"
         val CALL_MODES = setOf(
             AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION,
             AudioManager.MODE_CALL_SCREENING, AudioManager.MODE_CALL_REDIRECT, AudioManager.MODE_COMMUNICATION_REDIRECT,

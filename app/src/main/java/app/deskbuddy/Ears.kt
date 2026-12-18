@@ -26,7 +26,8 @@ import kotlin.math.min
 /**
  * Kubo's hearing: takes down one spoken phrase, fully on the phone. The speech detector (Silero) finds where the
  * phrase starts and ends, and the Hindi model (IndicConformer) writes it down in Devanagari, English words included.
- * The mic is open only from [listen] to the end of the phrase. Audio stays in memory and is dropped at once.
+ * The mic is open only from [listen] to the end of the phrase. Audio stays in memory and is dropped at once, and so
+ * is everything said before "Hey Kubo".
  * Calls come from the main thread, and the callbacks return there.
  */
 class Ears(context: Context) {
@@ -42,7 +43,7 @@ class Ears(context: Context) {
     /** Goes up with every new request, so an older one knows to give way. Changed only on the main thread. */
     @Volatile private var turn = 0
 
-    /** How loud the room is while the mic is open, 0 (silent) to 1. */
+    /** How loud the room is while Kubo listens to you, 0 (silent) to 1. */
     @Volatile var level = 0f
         private set
 
@@ -70,7 +71,7 @@ class Ears(context: Context) {
                     minSilenceDuration = 0.5f,
                     minSpeechDuration = 0.15f,
                     windowSize = WINDOW,
-                    maxSpeechDuration = MAX_S.toFloat(),
+                    maxSpeechDuration = 10f,
                 ),
                 sampleRate = RATE,
                 numThreads = 1,
@@ -83,14 +84,15 @@ class Ears(context: Context) {
     }
 
     /**
-     * Listens for one phrase. [onOpen] runs once the mic is really open. [onHeard] gets the text, which is empty if
-     * nobody spoke, or null if listening failed. Neither runs after [stop], [release] or a newer call.
+     * Listens for one phrase, at once or, with [wakeFirst], after someone says "Hey Kubo", however long that takes.
+     * [onOpen] runs once Kubo is really listening to you. [onHeard] gets the text, which is empty if nobody spoke, or
+     * null if listening failed. Neither runs after [stop], [release] or a newer call.
      */
-    fun listen(onOpen: () -> Unit, onHeard: (String?) -> Unit) {
+    fun listen(wakeFirst: Boolean, onOpen: () -> Unit, onHeard: (String?) -> Unit) {
         val t = ++turn
         worker.execute {
             // A mic or model error must not take the screen saver down with it.
-            val text = try { hear(t, onOpen) } catch (e: Exception) { Log.e(TAG, "listening failed", e); null }
+            val text = try { hear(t, wakeFirst, onOpen) } catch (e: Exception) { Log.e(TAG, "listening failed", e); null }
             post(t) { onHeard(text) }
         }
     }
@@ -105,36 +107,49 @@ class Ears(context: Context) {
     }
 
     @SuppressLint("MissingPermission") // BuddyDream makes Ears only with the permission; if it goes away, opening fails
-    private fun hear(t: Int, onOpen: () -> Unit): String? {
+    private fun hear(t: Int, wakeFirst: Boolean, onOpen: () -> Unit): String? {
         val vad = detector ?: return null
         if (t != turn) return null
         val minBytes = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, max(minBytes, RATE * 2)) // 1 s of buffer, so writing down loses nothing
+            AudioFormat.ENCODING_PCM_16BIT, max(minBytes, RATE * 2 * 5)) // 5 s of buffer, so writing down loses nothing
         try {
             check(mic.state == AudioRecord.STATE_INITIALIZED) { "mic not available" }
             mic.startRecording()
             check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "mic did not start" }
-            post(t, onOpen)
             vad.reset()
-            val audio = FloatArray(RATE * MAX_S)
+            val recent = FloatArray(WINDOW * 480) // the last 15 s, in a ring
             val buf = ShortArray(WINDOW)
-            var size = 0
-            while (t == turn && size + WINDOW <= audio.size) {
+            var total = 0L
+            var awake = !wakeFirst
+            var awakeSince = 0L
+            if (awake) post(t, onOpen)
+            while (t == turn) {
                 val n = mic.read(buf, 0, WINDOW)
                 check(n == WINDOW) { "mic read returned $n" }
                 val window = FloatArray(WINDOW) { buf[it] / 32768f }
-                window.copyInto(audio, size)
-                size += WINDOW
-                level = frameLevels(window, WINDOW)[0]
+                window.copyInto(recent, (total % recent.size).toInt())
+                total += WINDOW
                 vad.acceptWaveform(window)
-                val text = writeDown(vad, audio, size)
-                if (text.isNotEmpty()) return text
-                if (size > RATE * WAIT_S && !vad.isSpeechDetected()) return ""
+                val text = writeDown(vad, recent, total)
+                if (awake) {
+                    level = frameLevels(window, WINDOW)[0]
+                    if (text.isNotEmpty()) return text
+                    val waited = total - awakeSince
+                    if (waited > RATE * WAIT_S && !vad.isSpeechDetected()) return ""
+                    if (waited > RATE * MAX_S) {
+                        vad.flush() // still talking at the end: take what there is
+                        return writeDown(vad, recent, total)
+                    }
+                } else {
+                    val request = afterWakePhrase(text) ?: continue
+                    awake = true
+                    awakeSince = total
+                    post(t, onOpen)
+                    if (request.isNotEmpty()) return request // "Hey Kubo, start a timer" in one breath
+                }
             }
-            if (t != turn) return null
-            vad.flush() // still talking at the end: take what there is
-            return writeDown(vad, audio, size)
+            return null
         } finally {
             level = 0f
             runCatching { mic.stop() }
@@ -143,17 +158,17 @@ class Ears(context: Context) {
     }
 
     /** The text of the first finished bit of speech that has words in it; empty if there is none yet. */
-    private fun writeDown(vad: Vad, audio: FloatArray, size: Int): String {
+    private fun writeDown(vad: Vad, recent: FloatArray, total: Long): String {
         while (!vad.empty()) {
             val speech = vad.front()
             vad.pop()
             // The detector clips the first sound, so take a little more on both sides.
-            val start = speech.start.toInt()
-            val from = max(0, start - RATE * 3 / 10)
-            val to = min(size, start + speech.samples.size + RATE / 5)
+            val from = maxOf(0L, speech.start - RATE * 3 / 10, total - recent.size)
+            val to = min(total, speech.start + speech.samples.size + RATE / 5)
+            val audio = FloatArray((to - from).toInt()) { recent[((from + it) % recent.size).toInt()] }
             val stream = (model ?: return "").createStream()
             try {
-                stream.acceptWaveform(audio.copyOfRange(from, to), RATE)
+                stream.acceptWaveform(audio, RATE)
                 model!!.decode(stream)
                 val text = model!!.getResult(stream).text.trim()
                 if (text.isNotEmpty()) return text // a cough or a knock has no words: keep listening
@@ -189,6 +204,15 @@ class Ears(context: Context) {
 
         /** True when the model files have been put on the phone. */
         fun installed(context: Context) = listOf(MODEL, TOKENS, DETECTOR).all { File(modelDir(context), it).isFile }
+
+        private const val KEY_WAKE_PHRASE = "wake_phrase"
+
+        /** Whether Kubo waits for "Hey Kubo", which keeps the mic open. Off until it's turned on in the DeskBuddy app. */
+        fun wakePhraseOn(context: Context) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_WAKE_PHRASE, false)
+
+        fun setWakePhrase(context: Context, on: Boolean) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_WAKE_PHRASE, on).apply()
 
         fun allowed(context: Context) =
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

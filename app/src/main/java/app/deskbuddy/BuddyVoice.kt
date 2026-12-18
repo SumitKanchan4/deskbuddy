@@ -39,6 +39,9 @@ interface BuddyVoice {
     /** Stops speaking at once. */
     fun stop()
 
+    /** True from [say] until the last sound has been played. */
+    fun busy(): Boolean
+
     /** How loud Kubo is right now, 0 (silent) to about 0.3, for the mouth. */
     fun level(): Float
 
@@ -72,6 +75,7 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
     @Volatile private var engine: OfflineTts? = null
     @Volatile private var phonemizer: Phonemizer? = null
     @Volatile private var turn = 0
+    @Volatile private var saying = 0 // the turn whose audio is still being made, or 0
 
     /** Which of Kokoro's 54 voices speaks. */
     @Volatile var voiceId = BUDDY_VOICE
@@ -135,16 +139,21 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
     /** Speaks [text] in voice [sid], cutting off anything already playing. */
     fun say(text: String, sid: Int) {
         val t = ++turn
+        saying = t
         speaker.execute {
             // An engine error must not take the screen saver down with it.
             try { speak(text, sid, t) } catch (e: Exception) { Log.e(TAG, "speaking failed", e) }
+            finally { if (saying == t) saying = 0 }
         }
     }
 
     override fun stop() {
         turn++
+        saying = 0
         silence()
     }
+
+    override fun busy() = saying != 0 || track.playbackHeadPosition / FRAME < levelCount
 
     // Runs after anything already asked to be said, and gives way as soon as Kubo is asked to say something else.
     override fun prepare(lines: List<String>) {
@@ -358,6 +367,8 @@ class SystemVoice(context: Context, language: BuddyLanguage, onReady: () -> Unit
         if (ready) tts.stop()
         speaking = false
     }
+
+    override fun busy() = ready && tts.isSpeaking
 
     // This engine doesn't share its audio, so the mouth just moves while it talks.
     override fun level() = if (speaking) 0.08f + 0.06f * sin(SystemClock.uptimeMillis() / 1000f * 18f) else 0f

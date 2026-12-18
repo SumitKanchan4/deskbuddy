@@ -14,7 +14,7 @@ enum class BuddyLanguage(val label: String) {
     ENGLISH("English"),
 }
 
-private const val PREFS = "settings"
+internal const val PREFS = "settings"
 private const val KEY_LANGUAGE = "language"
 
 /** Kubo speaks Hinglish until another language is chosen. */
@@ -39,7 +39,8 @@ class Lines(
     private val night: String,
     /** Kubo's voice takes its tone from the whole sentence, so reactions are full exclamations, not one word. */
     val shakes: List<String>,
-    val focusStart: String,
+    /** Starting a focus session, from its length in minutes. */
+    val focusStart: (Int) -> String,
     val focusStop: String,
     val breakStart: String,
     val breakEnd: String,
@@ -73,7 +74,7 @@ class Lines(
 
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
-        listOf(focusStart, focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear)
+        listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -89,7 +90,7 @@ class Lines(
                 "उई माँ! मुझे चक्कर आ रहे हैं!",
                 "अरे अरे अरे! धीरे से!",
             ),
-            focusStart = "चलो, पच्चीस मिनट ध्यान लगाते हैं।",
+            focusStart = { m -> "चलो, ${hindiLength(m)} ध्यान लगाते हैं।" },
             focusStop = "ठीक है, अभी के लिए बस।",
             breakStart = "अब थोड़ा आराम कर लो। बहुत बढ़िया काम!",
             breakEnd = "आराम ख़त्म! जब तैयार हो, बताना।",
@@ -110,7 +111,7 @@ class Lines(
                 "उई माँ! I'm so dizzy!",
                 "अरे अरे! Easy, easy!",
             ),
-            focusStart = "चलो, 25 minutes focus करते हैं।",
+            focusStart = { m -> "चलो, $m ${if (m == 1) "minute" else "minutes"} focus करते हैं।" },
             focusStop = "Okay, focus बंद।",
             breakStart = "Break time! थोड़ा पानी पी लो। Nice work!",
             breakEnd = "Break ख़त्म! जब ready हो, बताना।",
@@ -132,7 +133,7 @@ class Lines(
                 "Whee! I'm so dizzy!",
                 "Whoa! Easy there!",
             ),
-            focusStart = "Let's focus for 25 minutes.",
+            focusStart = { m -> "Let's focus for $m ${if (m == 1) "minute" else "minutes"}." },
             focusStop = "Okay, focus stopped.",
             breakStart = "Time for a break. Nice work!",
             breakEnd = "Break's over. Ready when you are.",
@@ -160,6 +161,16 @@ private fun hindiClock(hour: Int, minute: Int): String {
         1 -> "अभी $h बजकर एक मिनट हुआ है।"
         else -> "अभी $h बजकर ${HINDI_NUMBERS[minute - 1]} मिनट हुए हैं।"
     }
+}
+
+/** "पच्चीस मिनट", "एक घंटा", "दो घंटे तीस मिनट". */
+private fun hindiLength(minutes: Int): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    return listOfNotNull(
+        if (h > 0) "${HINDI_NUMBERS[h - 1]} ${if (h == 1) "घंटा" else "घंटे"}" else null,
+        if (m > 0) "${HINDI_NUMBERS[m - 1]} मिनट" else null,
+    ).joinToString(" ")
 }
 
 /** 1 to 59. */

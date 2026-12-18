@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
@@ -19,6 +20,7 @@ class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var micButton: Button
+    private lateinit var wakeBox: CheckBox
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +49,13 @@ class MainActivity : Activity() {
                 setOnClickListener { explainMic() }
             }
             addView(micButton)
+            wakeBox = CheckBox(context).apply {
+                text = "Answer to “Hey $BUDDY_NAME”"
+                textSize = 18f
+                // Turning it on waits for a yes in explainWakePhrase.
+                setOnClickListener { if (isChecked) { isChecked = false; explainWakePhrase() } else setWakePhrase(false) }
+            }
+            addView(wakeBox)
             addView(Button(context).apply {
                 text = "Open screen saver settings"
                 setOnClickListener { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
@@ -77,7 +86,7 @@ class MainActivity : Activity() {
             .setMessage(
                 "DeskBuddy uses the microphone so you can talk to $BUDDY_NAME.\n\n" +
                     "• It opens only when you double-tap $BUDDY_NAME's face on the screen saver, and closes when you stop " +
-                    "talking, or after a few seconds of silence.\n" +
+                    "talking, or after a few seconds of silence. “Hey $BUDDY_NAME” is separate, and off until you turn it on.\n" +
                     "• Your words are turned into text on this phone, used for that one request, and then forgotten. " +
                     "Nothing is recorded, saved or sent anywhere.\n" +
                     "• Android shows a green dot whenever the microphone is on."
@@ -87,25 +96,52 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** An always-open mic is a bigger step than a double-tap, so it gets its own explanation and its own yes. */
+    private fun explainWakePhrase() {
+        AlertDialog.Builder(this)
+            .setTitle("Answer to “Hey $BUDDY_NAME”")
+            .setMessage(
+                "To hear “Hey $BUDDY_NAME”, the microphone stays open the whole time $BUDDY_NAME is on the screen.\n\n" +
+                    "• Everything said nearby is turned into text on this phone, only to look for “Hey $BUDDY_NAME”, and " +
+                    "forgotten at once. Nothing is recorded, saved or sent anywhere.\n" +
+                    "• It closes during calls, while the phone lies face down, and when the screen saver ends.\n" +
+                    "• Android's green dot stays on all that time, and the phone uses more power.\n\n" +
+                    "You can turn it off here at any time."
+            )
+            .setPositiveButton("Turn on") { _, _ -> setWakePhrase(true) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun setWakePhrase(on: Boolean) {
+        Ears.setWakePhrase(this, on)
+        refresh()
+    }
+
     private fun refresh() {
-        micButton.visibility = if (Ears.allowed(this)) View.GONE else View.VISIBLE
+        val allowed = Ears.allowed(this)
+        micButton.visibility = if (allowed) View.GONE else View.VISIBLE
+        wakeBox.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
+        wakeBox.isChecked = Ears.wakePhraseOn(this)
         status.text = "$BUDDY_NAME keeps you company as your screen saver while the phone charges.\n\n" +
             "Choose DeskBuddy in screen saver settings and set it to start while charging.\n\n" +
             "Playing with $BUDDY_NAME:\n" +
             "• Tap: a smile\n" +
-            "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “stop the timer”, “what time is it?” or " +
+            "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “start a ten minute timer”, “stop the timer”, “what time is it?” or " +
             "“be quiet”, in English, Hindi or Hinglish\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
             "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
             "• Lay it face down: $BUDDY_NAME hushes\n" +
             "• Two-finger tap: start or stop a 25-minute focus session, then a 5-minute break\n\n" +
-            "$BUDDY_NAME stays quiet during calls and Do Not Disturb. After “be quiet”, double-tap to talk again.\n\n" +
+            "$BUDDY_NAME stays quiet during calls and Do Not Disturb. After “be quiet”, talk to $BUDDY_NAME to end the quiet.\n\n" +
             "Voice: " + (if (KokoroVoice.installed(this)) "$BUDDY_NAME's own voice, made on this phone.\n"
             else "Android's voice ($BUDDY_NAME's own voice isn't installed).\n") +
             "Listening: " + when {
                 !Ears.installed(this) -> "the speech model isn't installed.\n"
-                !Ears.allowed(this) -> "off. Use the button below to turn it on. If Android doesn't ask, allow the " +
+                !allowed -> "off. Use the button below to turn it on. If Android doesn't ask, allow the " +
                     "microphone in Settings > Apps > DeskBuddy > Permissions.\n"
+                Ears.wakePhraseOn(this) -> "on, after a double-tap or “Hey $BUDDY_NAME” (from the next time the screen saver " +
+                    "starts). Speech is understood on this phone.\n"
                 else -> "on, after a double-tap. Speech is understood on this phone.\n"
             }
     }

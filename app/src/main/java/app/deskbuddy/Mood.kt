@@ -46,24 +46,25 @@ fun canListen(s: Signals) = !s.inCall && !s.faceDown
 
 enum class FocusPhase { IDLE, FOCUS, BREAK }
 
-const val FOCUS_MS = 25 * 60 * 1000L
+const val FOCUS_MIN = 25
+const val FOCUS_MS = FOCUS_MIN * 60 * 1000L
 const val BREAK_MS = 5 * 60 * 1000L
 
-/** The Pomodoro phase for a session started at [startedAt] (wall clock ms; 0 means none). */
-fun focusPhase(startedAt: Long, now: Long): FocusPhase {
+/** The Pomodoro phase for a session of [focusMs] started at [startedAt] (wall clock ms; 0 means none). */
+fun focusPhase(startedAt: Long, now: Long, focusMs: Long): FocusPhase {
     if (startedAt <= 0 || now < startedAt) return FocusPhase.IDLE
     val elapsed = now - startedAt
     return when {
-        elapsed < FOCUS_MS -> FocusPhase.FOCUS
-        elapsed < FOCUS_MS + BREAK_MS -> FocusPhase.BREAK
+        elapsed < focusMs -> FocusPhase.FOCUS
+        elapsed < focusMs + BREAK_MS -> FocusPhase.BREAK
         else -> FocusPhase.IDLE
     }
 }
 
 /** Time left in the current phase, or 0 when idle. */
-fun focusRemainingMs(startedAt: Long, now: Long): Long = when (focusPhase(startedAt, now)) {
-    FocusPhase.FOCUS -> startedAt + FOCUS_MS - now
-    FocusPhase.BREAK -> startedAt + FOCUS_MS + BREAK_MS - now
+fun focusRemainingMs(startedAt: Long, now: Long, focusMs: Long): Long = when (focusPhase(startedAt, now, focusMs)) {
+    FocusPhase.FOCUS -> startedAt + focusMs - now
+    FocusPhase.BREAK -> startedAt + focusMs + BREAK_MS - now
     FocusPhase.IDLE -> 0
 }
 
