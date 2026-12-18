@@ -24,7 +24,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Wall-E's face: two glowing eyes and a small mouth, drawn on black. */
+/** Kubo's face: two glowing eyes and a small mouth, drawn on black. */
 class FaceView(context: Context) : View(context) {
 
     /** Set by the screen saver whenever the phone's state changes. */
@@ -36,7 +36,7 @@ class FaceView(context: Context) : View(context) {
     /** Two-finger tap, or TalkBack's custom action. */
     var onFocusToggle: (() -> Unit)? = null
 
-    /** How loud Wall-E's voice is right now; read every frame to move the mouth. */
+    /** How loud Kubo's voice is right now; read every frame to move the mouth. */
     var voiceLevel: () -> Float = { 0f }
 
     private val glow = 0xFF5CE1E6.toInt()
@@ -246,7 +246,7 @@ class FaceView(context: Context) : View(context) {
 
         c.drawColor(Color.BLACK)
         val s = min(width, height).toFloat()
-        val t = (now - born) / 1000f // seconds since Wall-E appeared; small, so float stays precise
+        val t = (now - born) / 1000f // seconds since Kubo appeared; small, so float stays precise
         // Slow drift (periods of about 2-3 minutes) so the OLED doesn't burn in.
         var cx = width / 2f + sin(t / 23f) * s * 0.04f + lookX * s * 0.06f
         var cy = height / 2f + sin(t / 31f) * s * 0.03f + lookY * s * 0.04f

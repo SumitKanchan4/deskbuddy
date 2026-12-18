@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- TalkBack action on Wall-E's face: start or stop a focus session. -->
+    <!-- TalkBack action on Kubo's face: start or stop a focus session. -->
     <item name="action_focus" type="id" />
 </resources>

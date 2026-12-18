@@ -20,7 +20,7 @@ import java.time.LocalTime
 import kotlin.random.Random
 
 /**
- * The screen saver: shows Wall-E, greets you once in Wall-E's own voice (Kokoro, or Android's voice as a fallback),
+ * The screen saver: shows Kubo, greets you once in Kubo's own voice (Kokoro, or Android's voice as a fallback),
  * reacts to the phone's state and motion, runs the focus timer, and runs the mic test in debug builds.
  * Uses no permissions: battery, Do Not Disturb, call state and the accelerometer are all open to apps.
  */
@@ -64,7 +64,7 @@ class BuddyDream : DreamService(), SensorEventListener {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        isInteractive = true // touches go to Wall-E instead of ending the dream
+        isInteractive = true // touches go to Kubo instead of ending the dream
         isFullscreen = true
         face = FaceView(this)
         face.onFocusToggle = ::toggleFocus
@@ -96,7 +96,7 @@ class BuddyDream : DreamService(), SensorEventListener {
         }
         handler.post(tick)
 
-        // Wall-E's language is chosen in the DeskBuddy app; a change applies from the next start.
+        // Kubo's language is chosen in the DeskBuddy app; a change applies from the next start.
         language = buddyLanguage(this)
         lines = Lines.of(language)
 
@@ -146,7 +146,7 @@ class BuddyDream : DreamService(), SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
 
-    /** Applies a change to what Wall-E knows, and acts on what it means. */
+    /** Applies a change to what Kubo knows, and acts on what it means. */
     private fun update(change: Signals.() -> Signals) {
         val old = signals
         val new = old.change()

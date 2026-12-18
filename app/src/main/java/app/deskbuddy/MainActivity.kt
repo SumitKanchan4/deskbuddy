@@ -14,7 +14,7 @@ import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Setup screen: Wall-E's language, a shortcut to the screen saver settings, and the mic test permission in debug builds. */
+/** Setup screen: Kubo's language, a shortcut to the screen saver settings, and the mic test permission in debug builds. */
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
