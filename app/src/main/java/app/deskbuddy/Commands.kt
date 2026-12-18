@@ -13,7 +13,7 @@ enum class Command { TIME, FOCUS_START, FOCUS_STOP, HUSH }
 fun parseCommand(text: String): Command? {
     val t = " ${plain(text)} " // spaces around, so a word can be matched whole
     fun has(words: List<String>) = words.any { it in t }
-    val focus = has(FOCUS)
+    val focus = has(FOCUS) || has(TIME) && has(UNITS) && has(START) // "दस मिनट का टाइम स्टार्ट करो"
     return when {
         has(HUSH) || t.trim() in HUSH_ALONE -> Command.HUSH
         has(NOT) -> null // "don't start the timer" must not start it
@@ -67,9 +67,9 @@ private const val KUBO = "[कख][ुूो]+[बव][ोूवाऊु]*(?=\\
 private val HEY_KUBO = Regex("(?:^|\\s)(?:(?:हैे|हे|है|हेक|हिक|ह|एके|एक|ए)\\s*(?:$KUBO|ग[ुू]+[बभ][ोू]+)" +
     "|(?:हेक|हिक|एके|एक|ह)\\s*[उऊ]ओ?[बभव][ोूवऊु]+ग?)(?=\\s|$)")
 
-/** One spelling for sounds the model writes in several ways: no nukta (फ़ is फ) and ँ as ं. */
+/** One spelling for sounds the model writes in several ways: no nukta (फ़ is फ), ँ as ं, and one vowel sign at a time. */
 private fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD)
-    .replace("\u093C", "").replace('ँ', 'ं').replace(Regex("[।,.?!]"), " ").replace(Regex("\\s+"), " ").trim()
+    .replace("\u093C", "").replace('ँ', 'ं').replace(Regex("([\u093E-\u094C])[\u093E-\u094C]+"), "$1").replace(Regex("[।,.?!]"), " ").replace(Regex("\\s+"), " ").trim()
 
 private val HUSH = listOf("चुप", "क्वाइट", "क्वायट", "शांत ", "खामोश", "साइलेंट", "शट अप", "टॉकिंग", "मत बोल", "बोलना बंद")
 private val HUSH_ALONE = setOf("हश", "हुश", "होश", "शश") // "hush"; होश is also a word of its own, so only alone

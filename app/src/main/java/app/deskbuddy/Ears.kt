@@ -134,7 +134,11 @@ class Ears(context: Context) {
                 val text = writeDown(vad, recent, total)
                 if (awake) {
                     level = frameLevels(window, WINDOW)[0]
-                    if (text.isNotEmpty()) return text
+                    if (text.isNotEmpty()) {
+                        val request = afterWakePhrase(text) ?: text
+                        if (request.isNotEmpty()) return request
+                        awakeSince = total // only "Hey Kubo" again: keep listening
+                    }
                     val waited = total - awakeSince
                     if (waited > RATE * WAIT_S && !vad.isSpeechDetected()) return ""
                     if (waited > RATE * MAX_S) {
