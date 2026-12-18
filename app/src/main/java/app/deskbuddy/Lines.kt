@@ -6,7 +6,7 @@ import android.content.Context
 const val PAUSE = "⏸"
 const val PAUSE_MS = 700
 
-/** The language Wall-E speaks, chosen in the DeskBuddy app. */
+/** The language Kubo speaks, chosen in the DeskBuddy app. */
 enum class BuddyLanguage(val label: String) {
     HINDI("हिंदी (Hindi)"),
     HINGLISH("Hinglish"),
@@ -16,7 +16,7 @@ enum class BuddyLanguage(val label: String) {
 private const val PREFS = "settings"
 private const val KEY_LANGUAGE = "language"
 
-/** Wall-E speaks Hinglish until another language is chosen. */
+/** Kubo speaks Hinglish until another language is chosen. */
 fun buddyLanguage(context: Context): BuddyLanguage {
     val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LANGUAGE, null)
     return BuddyLanguage.entries.firstOrNull { it.name == saved } ?: BuddyLanguage.HINGLISH
@@ -27,16 +27,16 @@ fun setBuddyLanguage(context: Context, language: BuddyLanguage) {
 }
 
 /**
- * Everything Wall-E says, in one language. Hindi is written in Devanagari and English in Latin letters;
+ * Everything Kubo says, in one language. Hindi is written in Devanagari and English in Latin letters;
  * Hinglish mixes the two the way people speak, and each word is pronounced by its own script's rules.
- * The Hindi avoids verb forms that would assume anyone's gender, Wall-E's or the listener's.
+ * The Hindi avoids verb forms that would assume anyone's gender, Kubo's or the listener's.
  */
 class Lines(
     private val morning: String,
     private val afternoon: String,
     private val evening: String,
     private val night: String,
-    /** Wall-E's voice takes its tone from the whole sentence, so reactions are full exclamations, not one word. */
+    /** Kubo's voice takes its tone from the whole sentence, so reactions are full exclamations, not one word. */
     val shakes: List<String>,
     val focusStart: String,
     val focusStop: String,
@@ -61,7 +61,7 @@ class Lines(
         return choices[pick(choices.size)]
     }
 
-    /** Lines Wall-E says often enough to be worth preparing ahead, so reactions don't lag. */
+    /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes + listOf(focusStart, focusStop, breakStart, breakEnd)
 
     companion object {

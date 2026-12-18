@@ -50,7 +50,7 @@ class HindiTest {
     @Test
     fun mixedSentences() {
         val p = Phonemizer(mapOf("break" to "bɹˈAk", "time" to "tˈIm"))
-        assertEquals(listOf("sʊpɾəbʰˈaːt!", "mɛ̃ wˈɔli hu\u0303."), p.sentences("सुप्रभात! मैं वॉली हूँ।"))
+        assertEquals(listOf("sʊpɾəbʰˈaːt!", "mɛ̃ kˈuːboː hu\u0303."), p.sentences("सुप्रभात! मैं कूबो हूँ।"))
         assertEquals(listOf("bɹˈAk tˈIm!", "tʰˈoːɽaː pˈaːni pˈiː lˈoː."), p.sentences("Break time! थोड़ा पानी पी लो।"))
     }
 }

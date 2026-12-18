@@ -1,7 +1,7 @@
 package app.deskbuddy
 
 /*
- * Text preparation for Wall-E's Kokoro voice. The engine's own front end only reads whole words from its
+ * Text preparation for Kubo's Kokoro voice. The engine's own front end only reads whole words from its
  * dictionary and silently skips everything else, so DeskBuddy turns text into phonemes itself:
  * numbers become words, words come from the dictionary (with plural, past-tense and -ing endings
  * added by rule), compounds are split, and unknown names get a spelling-based guess.

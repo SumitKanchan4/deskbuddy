@@ -31,7 +31,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** How Wall-E speaks. Calls come from the main thread. */
+/** How Kubo speaks. Calls come from the main thread. */
 interface BuddyVoice {
     /** Speaks [text], cutting off anything already playing. */
     fun say(text: String)
@@ -39,7 +39,7 @@ interface BuddyVoice {
     /** Stops speaking at once. */
     fun stop()
 
-    /** How loud Wall-E is right now, 0 (silent) to about 0.3, for the mouth. */
+    /** How loud Kubo is right now, 0 (silent) to about 0.3, for the mouth. */
     fun level(): Float
 
     /** Gets [lines] ready ahead of time, quietly, so they play without delay later. */
@@ -59,7 +59,7 @@ fun frameLevels(samples: FloatArray, frame: Int): FloatArray = FloatArray(sample
 }
 
 /**
- * Wall-E's own voice: Kokoro through sherpa-onnx, fully on the phone. Speaks Hindi and English text alike.
+ * Kubo's own voice: Kokoro through sherpa-onnx, fully on the phone. Speaks Hindi and English text alike.
  * The model files live in the app's private storage, under kokoro/.
  */
 class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoice {
@@ -146,7 +146,7 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
         silence()
     }
 
-    // Runs after anything already asked to be said, and gives way as soon as Wall-E is asked to say something else.
+    // Runs after anything already asked to be said, and gives way as soon as Kubo is asked to say something else.
     override fun prepare(lines: List<String>) {
         val t = turn
         val sid = voiceId
@@ -243,7 +243,7 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
         }
     }
 
-    // Spoken lines are cached on the phone, so a repeated line (most of Wall-E's lines) plays at once.
+    // Spoken lines are cached on the phone, so a repeated line (most of Kubo's lines) plays at once.
     private fun cacheFile(text: String, sid: Int): File {
         val key = MessageDigest.getInstance("SHA-256").digest("$CACHE_VERSION|$sid|$text".toByteArray())
             .joinToString("") { "%02x".format(it) }
@@ -289,7 +289,7 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
         const val SPEAKER_AF_HEART = 3
         const val SPEAKER_HF_ALPHA = 31
 
-        /** Wall-E's voice in every language, chosen by ear in spike S6: Hindi, and English with an Indian accent. */
+        /** Kubo's voice in every language, chosen by ear in spike S6: Hindi, and English with an Indian accent. */
         const val BUDDY_VOICE = SPEAKER_HF_ALPHA
         private const val MAX_FRAMES = 50 * 120 // two minutes of mouth movement
         private const val CACHE_VERSION = 4 // bump when text preparation changes how lines sound
@@ -320,7 +320,7 @@ class SystemVoice(context: Context, language: BuddyLanguage, onReady: () -> Unit
     init {
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                // TTS plays quieter than other media, so Wall-E's own audio session gets a boost; system volume is untouched.
+                // TTS plays quieter than other media, so Kubo's own audio session gets a boost; system volume is untouched.
                 val session = context.getSystemService(AudioManager::class.java).generateAudioSessionId()
                 boost = runCatching { LoudnessEnhancer(session).apply { setTargetGain(VOICE_BOOST_MB); enabled = true } }
                     .onFailure { Log.w("DeskBuddy", "no loudness boost", it) }.getOrNull()

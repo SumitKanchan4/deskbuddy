@@ -82,8 +82,8 @@ class PhonemesTest {
     @Test
     fun sentencesSplitAndKeepPunctuation() {
         assertEquals(
-            listOf("ɡˈʊd mˈɔɹnɪŋ!", "wˈɔli hˈɪɹ."),
-            p.sentences("Good morning! Wall-E here."),
+            listOf("ɡˈʊd mˈɔɹnɪŋ!", "kˈuːboː hˈɪɹ."),
+            p.sentences("Good morning! Kubo here."),
         )
         // Quotes and symbols are dropped, "..." becomes one pause, hyphens become a comma.
         assertEquals(listOf("dˈɛsk, ɡˈʊd…"), p.sentences("\"Desk\" - good..."))
@@ -93,9 +93,10 @@ class PhonemesTest {
 
     @Test
     fun buddyNameSoundsTheSameInBothScripts() {
-        // One word, not "wall" + the letter E.
-        assertEquals(listOf("wˈɔli hˈɪɹ.", "wˈɔli!"), p.sentences("Wall-E here. wall-e!"))
-        assertEquals(listOf("wˈɔli."), p.sentences("वॉली।"))
+        // The name is in no dictionary, so it carries its own sound.
+        assertEquals(listOf("kˈuːboː hˈɪɹ.", "kˈuːboː!"), p.sentences("Kubo here. kubo!"))
+        assertEquals(listOf("kˈuːboː."), p.sentences("कूबो।"))
+        assertEquals(BUDDY_NAME_SOUND, Hindi.word(BUDDY_NAME_HINDI))
     }
 
     @Test
