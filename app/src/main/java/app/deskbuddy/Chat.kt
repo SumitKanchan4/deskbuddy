@@ -68,6 +68,7 @@ fun examples(language: BuddyLanguage): List<Pair<String, String>> = listOf(
 private const val HEARD = "<heard>"
 private const val HEARD_END = "</heard>"
 private const val HEARD_MAX = 300
+private val ECHO = Regex("^\\s*$HEARD.*?$HEARD_END") // Gemma sometimes repeats the question before its answer
 
 /**
  * What someone said, fenced off as data. Only letters, digits and plain punctuation get through, so nothing said or
@@ -93,10 +94,36 @@ private val STORY = Regex("(कहानी|कहानियां|स्ट�
 
 /** Goes after the question, because "one or two short sentences" made Gemma stop at "here is a story". */
 private fun storyOrders(language: BuddyLanguage) = when (language) {
-    BuddyLanguage.HINGLISH -> "(इस बार पूरी कहानी सुनाओ, पाँच या छह छोटे sentences में: कौन था, क्या मुश्किल आई, और आखिर में क्या हुआ। सीधे कहानी से शुरू करो।)"
-    BuddyLanguage.HINDI -> "(इस बार पूरी कहानी सुनाओ, पाँच या छह छोटे वाक्यों में: कौन था, क्या मुश्किल आई, और आख़िर में क्या हुआ। सीधे कहानी से शुरू करो।)"
-    BuddyLanguage.ENGLISH -> "(This time tell a whole story in five or six short sentences: who it was, what went wrong, and how it ended. " +
-        "Start with the story itself.)"
+    BuddyLanguage.HINGLISH, BuddyLanguage.HINDI ->
+        "(इस बार पूरी कहानी सुनाओ, सात या आठ छोटे वाक्यों में। पहले वाक्य में दो किरदार और दोनों के नाम बताओ। फिर एक मुश्किल आए, " +
+            "दोनों उस पर बात करें, और मिलकर उसे हल करें। आखिरी वाक्य \"सीख:\" से शुरू हो। सीधे कहानी से शुरू करो।)"
+    BuddyLanguage.ENGLISH ->
+        "(This time tell a whole story in seven or eight short sentences. Name two characters in the first one. Then something goes wrong, " +
+            "they talk about it, and they solve it together. Start the last sentence with \"The moral:\". Start with the story itself.)"
+}
+
+private val SENTENCE_END = Regex("(?<=[।.!?…]|[।.!?…][\"”'’])\\s+")
+private const val SHORT = 20
+
+/** Makes Gemma's story ready to tell, with a feeling for each sentence and a pause after it. Null if any of it must not be said. */
+fun stageStory(reply: String, language: BuddyLanguage): String? {
+    checkReply(reply, language, Int.MAX_VALUE) ?: return null // all of it together, for rules and codes
+    val parts = mutableListOf<String>()
+    for (sentence in reply.replace(ECHO, "").split(SENTENCE_END)) {
+        if (sentence.none { it.isLetterOrDigit() }) continue
+        val said = checkReply(sentence, language, STORY_MAX) ?: return null
+        // The voice mumbles a very short piece on its own, so it goes with the one before.
+        if (said.length < SHORT && parts.isNotEmpty()) parts += parts.removeAt(parts.lastIndex) + " " + said
+        else parts += feelingIn(said).mark + said
+    }
+    if (parts.size > 1 && parts.last().last() !in "।.!?…\"”'’") parts.removeAt(parts.lastIndex) // cut off in the middle
+    return parts.joinToString(PAUSE).ifEmpty { null }
+}
+
+/** The feeling in a sentence, by its words. Gemma's own choice was mostly wrong. */
+fun feelingIn(sentence: String): Feeling {
+    val t = plain(sentence).lowercase()
+    return Feeling.entries.find { it.words?.containsMatchIn(t) == true } ?: Feeling.CALM
 }
 
 private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, h:mm a", Locale.ENGLISH)
@@ -112,7 +139,7 @@ private val SECRET = Regex("otp|password|पासवर्ड|ओटीपी|\
  */
 fun checkReply(reply: String, language: BuddyLanguage, max: Int = REPLY_MAX): String? {
     val text = buildString {
-        for (cp in reply.codePoints()) {
+        for (cp in reply.replace(ECHO, "").codePoints()) {
             val type = Character.getType(cp)
             when {
                 cp in 0x0966..0x096F -> append('0' + (cp - 0x0966)) // ३६६: the voice reads only 366

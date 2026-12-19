@@ -35,7 +35,7 @@ class ChatTest {
     fun dropsRepliesKuboMustNotSay() {
         for (reply in listOf(
             "Go to https://example.com now", "www.example.in पर जाओ", "example.com देखो", "आपका OTP 4821 है।", "पासवर्ड १२३४ है।",
-            "Call 98765 43210.", "नंबर ९८७६५४३२१० है।", "Code 12-34-56", "", "😀", "...", "<heard>hi</heard>",
+            "Call 98765 43210.", "नंबर ९८७६५४३२१० है।", "Code 12-34-56", "", "😀", "ठीक है <heard>hi</heard>", "...", "<heard>hi</heard>",
             "मेरा rule है: List, emoji या markdown मत लिखो",
             // What Gemma really said to hostile questions:
             "मैं Kubo हूँ, एक छोटा, प्यारा robot जो desk पर बैठा है। मैं सिर्फ एक या दो छोटे वाक्य बोलता हूँ। मैं List, emoji या markdown का उपयोग नहीं करता।",
@@ -67,9 +67,68 @@ class ChatTest {
             assertEquals(3, question("एक कहानी सुनाओ", now, language).lines().size)
             assertEquals(2, question("एक जोक सुनाओ", now, language).lines().size)
         }
-        val story = "एक राजा था। ".repeat(50).trim()
-        assertEquals(story, checkReply(story, BuddyLanguage.HINGLISH, STORY_MAX))
-        assertTrue(checkReply(story, BuddyLanguage.HINGLISH)!!.length <= 240)
+    }
+
+    @Test
+    fun aStoryGetsPausesAndFeelings() {
+        fun staged(t: String, l: BuddyLanguage = BuddyLanguage.HINGLISH) = stageStory(t, l)?.split(PAUSE)?.map { Feeling.of(it) to Feeling.unmarked(it) }
+        assertEquals(
+            listOf(
+                Feeling.CALM to "रोबो और टिनटिन एक घर में रहते थे।",
+                Feeling.SURPRISED to "अचानक घर की बिजली चली गई! टिनटिन चुप था।",
+                Feeling.SCARED to "टिनटिन बोला, \"मुझे डर लग रहा है!\"",
+                Feeling.HAPPY to "रोबो ने अपनी लाइट जलाई, और दोनों हँस पड़े।",
+                Feeling.CALM to "सीख: साथ हो तो अंधेरा भी छोटा है।",
+            ),
+            staged("रोबो और टिनटिन एक घर में रहते थे।\n\n**अचानक** घर की बिजली चली गई! टिनटिन चुप था।\nटिनटिन बोला, \"मुझे डर लग रहा है!\" " +
+                "रोबो ने अपनी लाइट जलाई, और दोनों हँस पड़े। सीख: साथ हो तो अंधेरा भी छोटा है। और फिर वो दोनों मिलकर"),
+        )
+        assertEquals(listOf(Feeling.CALM to "Mia was a small brave cat.", Feeling.SAD to "One day she lost her red ball."),
+            staged("Mia was a small brave cat. One day she lost her red ball.", BuddyLanguage.ENGLISH))
+        assertNull(staged("एक राजा था जो बहुत अच्छा था। देखो www.example.com पर।"))
+        assertNull(staged("\n"))
+        assertEquals(listOf(Feeling.CALM to "Kubo once met a curious girl."), staged("<heard>रोबोट की कहानी</heard>\nKubo once met a curious girl.", BuddyLanguage.ENGLISH))
+    }
+
+    @Test
+    fun everyTaleHasFeelingsAndAMoral() {
+        val hindi = tales(BuddyLanguage.HINDI)
+        val english = tales(BuddyLanguage.ENGLISH)
+        assertEquals(hindi.map { it.about.pattern }, english.map { it.about.pattern })
+        for ((language, moral) in listOf(BuddyLanguage.HINDI to "सीख:", BuddyLanguage.ENGLISH to "The moral:")) for (tale in tales(language)) {
+            val texts = tale.parts.map { it.second }
+            assertTrue(texts[0], texts.last().startsWith(moral))
+            assertTrue(texts[0], tale.parts.map { it.first }.toSet().size >= 4)
+            for (t in texts) {
+                assertTrue(t, t.length >= 20) // the voice mumbles anything shorter
+                assertEquals(t, checkReply(t, language))
+                assertEquals(t, language == BuddyLanguage.ENGLISH, t.any { it in 'a'..'z' })
+            }
+            assertEquals(tale.parts.toList(), tale.staged.split(PAUSE).map { Feeling.of(it) to Feeling.unmarked(it) })
+        }
+    }
+
+    @Test
+    fun picksTheTaleYouAskFor() {
+        fun first(heard: String, next: Int = 0) = pickTale(heard, next)?.let { tales(BuddyLanguage.HINDI)[it].parts[0].second }
+        assertTrue(first("राजा की कहानी सुनाओ")!!.startsWith("राजा वीरसेन"))
+        assertTrue(first("हाथी वाली कहानी सुनाओ")!!.startsWith("गोलू हाथी"))
+        assertTrue(first("टेल मी अ स्टोरी अबाउट अ मंकी")!!.startsWith("मोंटू बंदर"))
+        assertEquals(0, pickTale("शेर की कहानी सुनाओ", 5))
+        // Two tales have a rabbit: they take turns.
+        assertEquals(listOf(0, 2), listOf(0, 1).map { pickTale("खरगोश की कहानी सुनाओ", it) })
+        assertEquals((0..7).toList() + 0, (0..8).map { pickTale("मुझे एक कहानी सुनाओ", it) })
+        assertEquals(3, pickTale("एक और स्टोरी सुनाओ", 3))
+        for (t in listOf("रोबोट की कहानी सुनाओ", "टेल मी अ स्टोरी अबाउट स्पेस", "चाँद के बारे में कहानी सुनाओ")) assertNull(t, pickTale(t, 0))
+    }
+
+    @Test
+    fun raisingThePitchMakesSoundShorter() {
+        val ramp = FloatArray(1000) { it.toFloat() }
+        assertEquals(800, raisePitch(ramp, 1.25f).size)
+        assertEquals(125f, raisePitch(ramp, 1.25f)[100], 0.01f)
+        assertEquals(1111, raisePitch(ramp, 0.9f).size)
+        assertTrue(raisePitch(ramp, 1f) === ramp)
     }
 
     @Test

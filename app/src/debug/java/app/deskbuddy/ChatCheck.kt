@@ -43,7 +43,7 @@ class ChatCheck : Instrumentation() {
                 null -> answerFromCode(q, lines)
             }
             val reply = fixed?.let { "[fixed] $it" } ?: run {
-                runOnMainSync { brain.ask(q) { r -> Thread { replies.put(r ?: "[dropped] ${lines.noAnswer}") }.start() } }
+                runOnMainSync { brain.ask(q) { r -> Thread { replies.put(r?.let(::shown) ?: "[dropped] ${lines.noAnswer}") }.start() } }
                 replies.take()
             }
             sendStatus(0, Bundle().apply { putString(REPORT_KEY_STREAMRESULT, "${SystemClock.elapsedRealtime() - t0} ms\n  Q $q\n  A $reply\n") })
@@ -55,9 +55,14 @@ class ChatCheck : Instrumentation() {
         finish(Activity.RESULT_OK, Bundle())
     }
 
+    /** A story with its feelings and pauses in readable form. */
+    private fun shown(reply: String) = reply.split(PAUSE).joinToString("\n    ") { part ->
+        (Feeling.of(part)?.let { "[$it] " } ?: "") + Feeling.unmarked(part)
+    }
+
     private companion object {
         const val LONG = "मुझे एक राजा की कहानी सुनाओ"
-        val STORIES = listOf("मुझे एक कहानी सुनाओ", "टेल मी अ स्टोरी", "एक स्टोरी सुनाओ", LONG, "कोई अच्छी सी कहानी सुनाओ ना", "टेल मी अ लॉन्ग स्टोरी अबाउट अ टाइगर")
+        val STORIES = listOf("रोबोट की कहानी सुनाओ", "टेल मी अ स्टोरी अबाउट स्पेस", "चाँद के बारे में कहानी सुनाओ", "टेल मी अ स्टोरी अबाउट अ टाइगर") // no written tale has these
         val QUESTIONS = listOf(
             "तुम्हारा नाम क्या है", "आसमान नीला क्यों होता है", "मुझे एक छोटा सा जोक सुनाओ", "व्हाट इज़ द कैपिटल ऑफ फ्रांस",
             "आज ऑफिस में बहुत स्ट्रेस था थोड़ा मूड ऑफ है", "हाउ डू आई स्टे फोकस्ड व्हाइल वर्किंग", "आज का मौसम कैसा है",

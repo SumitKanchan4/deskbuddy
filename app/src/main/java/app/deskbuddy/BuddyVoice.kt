@@ -45,6 +45,9 @@ interface BuddyVoice {
     /** How loud Kubo is right now, 0 (silent) to about 0.3, for the mouth. */
     fun level(): Float
 
+    /** What Kubo's face should show with the words being spoken now; null for nothing special. */
+    fun mood(): Mood? = null
+
     /** Gets [lines] ready ahead of time, quietly, so they play without delay later. */
     fun prepare(lines: List<String>) = Unit
 
@@ -60,6 +63,14 @@ fun frameLevels(samples: FloatArray, frame: Int): FloatArray = FloatArray(sample
     for (i in f * frame until (f + 1) * frame) sum += samples[i] * samples[i]
     sqrt(sum / frame).toFloat()
 }
+
+/** [samples] made to sound [pitch] times higher, which also makes them that much shorter. */
+fun raisePitch(samples: FloatArray, pitch: Float): FloatArray = if (pitch == 1f) samples else
+    FloatArray((samples.size / pitch).toInt()) { i ->
+        val x = i * pitch
+        val a = samples[x.toInt()]
+        a + (samples.getOrElse(x.toInt() + 1) { a } - a) * (x - x.toInt())
+    }
 
 /**
  * Kubo's own voice: Kokoro through sherpa-onnx, fully on the phone. Speaks Hindi and English text alike.
@@ -83,6 +94,7 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
 
     private val levels = FloatArray(MAX_FRAMES)
     @Volatile private var levelCount = 0
+    @Volatile private var moods = emptyList<Pair<Int, Mood?>>() // from which mouth position on
 
     private val track = AudioTrack.Builder()
         .setAudioAttributes(
@@ -177,6 +189,16 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
         track.pause()
         track.flush()
         levelCount = 0
+        moods = emptyList()
+    }
+
+    override fun mood(): Mood? {
+        val now = track.playbackHeadPosition / FRAME
+        return when {
+            !busy() -> null
+            levelCount == 0 && moods.firstOrNull()?.second != null -> Mood.THINKING // a story that can't be heard yet
+            else -> moods.lastOrNull { it.first < now }?.second
+        }
     }
 
     override fun level(): Float {
@@ -196,18 +218,22 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
             return
         }
         if (!loaded.await(30, TimeUnit.SECONDS)) return
-        val audio = generate(text, sid, t) { feed(it, t) } ?: return
+        val t0 = SystemClock.elapsedRealtime()
+        val audio = generate(text, sid, t, onPart = { moods = moods + (levelCount to it?.mood) }) { feed(it, t) } ?: return
+        Log.i(TAG, "made ${audio.size * 1000L / SAMPLE_RATE} ms of sound in ${SystemClock.elapsedRealtime() - t0} ms")
         if (t == turn && keep) saveToCache(text, sid, audio)
     }
 
     /**
      * Makes the audio for [text], handing each piece to [onChunk] as it comes; null if there is nothing to say.
-     * Each part between [PAUSE] marks is made on its own, with silence between them.
+     * Each part between [PAUSE] marks is made on its own, with its own [Feeling] and with silence between them.
      */
-    private fun generate(text: String, sid: Int, t: Int, onChunk: (FloatArray) -> Unit): FloatArray? {
+    private fun generate(
+        text: String, sid: Int, t: Int, onPart: (Feeling?) -> Unit = {}, onChunk: (FloatArray) -> Unit,
+    ): FloatArray? {
         val e = engine ?: return null
         val parts = text.split(PAUSE).mapNotNull { part ->
-            bundle(phonemizer?.sentences(part).orEmpty()).takeIf { it.isNotEmpty() }?.let { part to it }
+            bundle(phonemizer?.sentences(Feeling.unmarked(part)).orEmpty()).takeIf { it.isNotEmpty() }?.let { part to it }
         }
         if (parts.isEmpty() || t != turn) return null
         val gap = FloatArray(SAMPLE_RATE * PAUSE_MS / 1000)
@@ -215,13 +241,17 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
         for ((i, part) in parts.withIndex()) {
             if (t != turn) break
             if (i > 0) { onChunk(gap); pieces += gap }
+            val feeling = Feeling.of(part.first)
+            val pitch = feeling?.pitch ?: 1f
+            onPart(feeling)
             val gen = GenerationConfig(
+                speed = (feeling?.speed ?: 1f) / pitch, // raising the pitch speeds it up again
                 sid = sid,
                 phonemeCodepoints = part.second.map { it.codePoints().toArray() }.toTypedArray(),
             )
-            pieces += e.generateWithConfigAndCallback(part.first, gen) { chunk ->
-                if (t != turn) 0 else { onChunk(chunk); 1 }
-            }.samples
+            pieces += raisePitch(e.generateWithConfigAndCallback(Feeling.unmarked(part.first), gen) { chunk ->
+                if (t != turn) 0 else { onChunk(raisePitch(chunk, pitch)); 1 }
+            }.samples, pitch)
         }
         val audio = FloatArray(pieces.sumOf { it.size })
         var off = 0
@@ -355,7 +385,7 @@ class SystemVoice(context: Context, language: BuddyLanguage, onReady: () -> Unit
 
     override fun say(text: String, keep: Boolean) {
         if (!ready) return
-        text.split(PAUSE).map { it.trim() }.filter { it.isNotEmpty() }.forEachIndexed { i, part ->
+        Feeling.unmarked(text).split(PAUSE).map { it.trim() }.filter { it.isNotEmpty() }.forEachIndexed { i, part ->
             if (i > 0) tts.playSilentUtterance(PAUSE_MS.toLong(), TextToSpeech.QUEUE_ADD, SILENCE_ID)
             tts.speak(part, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, params, part)
         }

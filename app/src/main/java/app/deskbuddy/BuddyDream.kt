@@ -77,6 +77,7 @@ class BuddyDream : DreamService(), SensorEventListener {
         face.onTalk = ::toggleTalk
         face.hearingLevel = { ears?.level ?: 0f }
         face.voiceLevel = { voice?.level() ?: 0f }
+        face.voiceMood = { voice?.mood() }
         setContentView(face)
     }
 
@@ -251,9 +252,17 @@ class BuddyDream : DreamService(), SensorEventListener {
     /** Anything that isn't a command. */
     private fun chat(text: String) {
         answerFromCode(text, lines)?.let { return answer(it) }
+        face.imagining = wantsStory(text)
+        if (face.imagining) {
+            val stories = getSharedPreferences("stories", MODE_PRIVATE)
+            pickTale(text, stories.getInt(KEY_NEXT_TALE, 0))?.let { i ->
+                stories.edit().putInt(KEY_NEXT_TALE, i + 1).apply() // every tale once before any comes again
+                return answer(Feeling.IMAGINING.mark + lines.storyComing + PAUSE + tales(language)[i].staged, keep = false)
+            }
+        }
         val brain = brain ?: return answer(lines.notUnderstood)
         if (getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) return answer(lines.tooHot)
-        if (wantsStory(text)) answer(lines.storyComing)
+        if (face.imagining) answer(lines.storyComing)
         face.thinking = true
         brain.ask(text) { reply ->
             face.thinking = false
@@ -344,6 +353,7 @@ class BuddyDream : DreamService(), SensorEventListener {
         const val TAG = "DeskBuddy"
         const val KEY_FOCUS_STARTED = "started_at"
         const val KEY_FOCUS_LENGTH = "length_ms"
+        const val KEY_NEXT_TALE = "next"
         val CALL_MODES = setOf(
             AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION,
             AudioManager.MODE_CALL_SCREENING, AudioManager.MODE_CALL_REDIRECT, AudioManager.MODE_COMMUNICATION_REDIRECT,

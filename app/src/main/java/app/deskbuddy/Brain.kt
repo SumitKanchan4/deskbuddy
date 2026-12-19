@@ -86,7 +86,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
                     maxOutputToken = if (story) MAX_STORY_TOKENS else MAX_REPLY_TOKENS).toString()
             } finally { thinking = null }
         }
-        return (if (story) checkReply(raw, language, STORY_MAX) else checkReply(raw, language)).also {
+        return (if (story) stageStory(raw, language) else checkReply(raw, language)).also {
             Log.i(TAG, "thought for ${SystemClock.elapsedRealtime() - t0} ms" + if (it == null) ", reply dropped" else "")
             if (BuildConfig.DEBUG) Log.i(TAG, "Gemma said \"$raw\"") // only in debug builds, like your words
         }
@@ -113,7 +113,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         private const val TAG = "DeskBuddyBrain"
         private const val MAX_TOKENS = 1024 // the instructions, one question and one reply
         private const val MAX_REPLY_TOKENS = 80
-        private const val MAX_STORY_TOKENS = 260
+        private const val MAX_STORY_TOKENS = 320
 
         private fun modelFile(context: Context) = File(context.filesDir, "gemma/gemma-4-E2B-it.litertlm")
 

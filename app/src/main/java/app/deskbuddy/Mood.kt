@@ -3,7 +3,36 @@ package app.deskbuddy
 import java.util.Locale
 
 /** Everything Kubo's face can show. */
-enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED, LISTENING, THINKING }
+enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED, LISTENING, THINKING, SAD, SCARED, ANGRY }
+
+private const val FIRST_MARK = '\uE000'
+
+/**
+ * How Kubo looks and sounds in one part of a story. The voice model has no feelings of its own, so they are made from
+ * [speed] and [pitch]. [words] give it away in a story by Gemma, as [plain] spells them.
+ */
+enum class Feeling(val mood: Mood, val speed: Float, val pitch: Float, val words: Regex?) {
+    ANGRY(Mood.ANGRY, 1.02f, 0.92f, Regex("गुस्स|चिल्ला|दहाड|गरज|angry|angrily|roar|shout")),
+    SCARED(Mood.SCARED, 1f, 1.08f, Regex("डर|कांप|घबरा|खतर|बचाओ|scared|afraid|fear|danger|help!")),
+    SAD(Mood.SAD, 0.82f, 0.95f, Regex("दुख|उदास|रोन|रोय|आंसू|खो गय|अकेल|sad|cried|tears|lost|lonely")),
+    SURPRISED(Mood.SURPRISED, 0.95f, 1.1f, Regex("अचानक|तभी|हैरान|अरे|जादु|suddenly|surpris|magic|wow")),
+    HAPPY(Mood.HAPPY, 1.04f, 1.06f, Regex("खुश|हंस|मुस्कुर|नाच|मजा|दोस्त|happy|happily|laugh|smil|danc|friend")),
+    CALM(Mood.NEUTRAL, 0.95f, 1f, null),
+
+    /** For the words before a story, while Kubo is still thinking of it. */
+    IMAGINING(Mood.THINKING, 1f, 1f, null);
+
+    /** Goes in front of a part to be spoken. A private symbol, which no voice reads out. */
+    val mark = FIRST_MARK + ordinal
+
+    companion object {
+        /** The feeling marked at the start of [part], if any. */
+        fun of(part: String) = part.firstOrNull()?.let { c -> entries.find { it.mark == c } }
+
+        /** [text] as it can be read: without marks. */
+        fun unmarked(text: String) = text.filter { c -> entries.none { it.mark == c } }
+    }
+}
 
 /** What Kubo knows about the phone and the day, apart from touches. */
 data class Signals(
