@@ -22,7 +22,7 @@ import kotlin.random.Random
 
 /**
  * The screen saver: shows Kubo, greets you once in Kubo's own voice (Kokoro, or Android's voice as a fallback),
- * reacts to the phone's state and motion, runs the focus timer, and answers you after a double-tap or "Hey Kubo".
+ * reacts to the phone's state and motion, runs the focus timer, and answers you after a double-tap or "Suno Kubo".
  * Only listening needs a permission: battery, Do Not Disturb, call state and the accelerometer are open to apps.
  */
 class BuddyDream : DreamService(), SensorEventListener {
@@ -37,7 +37,7 @@ class BuddyDream : DreamService(), SensorEventListener {
     private var ears: Ears? = null
     private var brain: Brain? = null
     private var listening = false
-    private var waiting = false // for "Hey Kubo", with the mic open
+    private var waiting = false // for "Suno Kubo", with the mic open
     private var wakePhrase = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -204,7 +204,7 @@ class BuddyDream : DreamService(), SensorEventListener {
         }
     }
 
-    /** Opens the mic for "Hey Kubo" if that's turned on. Called every second, so it goes on after anything that stopped it. */
+    /** Opens the mic for "Suno Kubo" if that's turned on. Called every second, so it goes on after anything that stopped it. */
     private fun waitForWakePhrase() {
         val ears = ears ?: return
         if (!wakePhrase || listening || waiting || face.thinking || !canListen(signals) || voice?.busy() == true) return

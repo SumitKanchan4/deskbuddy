@@ -55,18 +55,22 @@ private fun number(words: List<String>): Int? {
     }
 }
 
-/** What was said after "Hey Kubo" (empty if nothing was), or null if nobody called Kubo. */
+/** What was said after "Suno Kubo" (empty if nothing was), or null if nobody called Kubo. */
 fun afterWakePhrase(text: String): String? =
-    HEY_KUBO.findAll(text).lastOrNull()?.let { text.substring(it.range.last + 1).trim() }
+    SUNO_KUBO.findAll(text).lastOrNull()?.let { text.substring(it.range.last + 1).trim() }
+
+/** True for speech that may have been "Suno Kubo" written in a way [afterWakePhrase] doesn't know. For tuning. */
+fun nearWakePhrase(text: String) = NEAR.containsMatchIn(text) && afterWakePhrase(text) == null
 
 /**
- * The ways the Hindi model wrote "Hey Kubo" in spike S3 (हे कुबो, एक कूबो, हकूबो, हे गूबो, एक उबो), as whole words.
- * It stayed silent through 47 minutes of Hindi TV and talk, and on 103 phrases that sound alike.
- * shortcut: it can also set off "Hey Google", which closes Kubo; change the phrase ("Suno Kubo") before a wider release.
+ * "Suno Kubo" ("listen, Kubo"), as whole words. It replaced "Hey Kubo", which also set off "Hey Google", and that closed
+ * Kubo. The spellings of the name are the ones the Hindi model wrote in spike S3 (कुबो, कूबो, गूबो, उबो), and for Hindi
+ * computer voices (कुबॉय, कूब, कुब्बो). "सुनो खूब" is everyday speech, so it doesn't count.
  */
-private const val KUBO = "[कख][ुूो]+[बव][ोूवाऊु]*(?=\\s|$)"
-private val HEY_KUBO = Regex("(?:^|\\s)(?:(?:हैे|हे|है|हेक|हिक|ह|एके|एक|ए)\\s*(?:$KUBO|ग[ुू]+[बभ][ोू]+)" +
-    "|(?:हेक|हिक|एके|एक|ह)\\s*[उऊ]ओ?[बभव][ोूवऊु]+ग?)(?=\\s|$)")
+private const val KUBO = "(?:(?!खूब(?:\\s|$))[कख]़?[ुू]+[बभव]्?ब?[ोूवाऊुॉ]*य?|[कख]ोब[ोू]+|ग[ुू]+[बभ][ोू]+|क्यू\\s?ब[ोूाॉ]+य?|[उऊ]ओ?[बभव][ोूऊु]+)"
+private const val SUNO = "[सश][ुूो]?न[ोूुौा]+क?"
+private val SUNO_KUBO = Regex("(?:^|\\s)$SUNO\\s*$KUBO(?=\\s|$)")
+private val NEAR = Regex("(?:^|\\s)[सशज][ुूोि]?न\\S*\\s*[कखगउऊब]|[कखग][ुूो]+[बभव][ोूऊु]")
 
 /** One spelling for sounds the model writes in several ways: no nukta (फ़ is फ), ँ as ं, and one vowel sign at a time. */
 internal fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD)

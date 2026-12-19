@@ -50,7 +50,7 @@ class MainActivity : Activity() {
             }
             addView(micButton)
             wakeBox = CheckBox(context).apply {
-                text = "Answer to “Hey $BUDDY_NAME”"
+                text = "Answer to “Suno $BUDDY_NAME”"
                 textSize = 18f
                 // Turning it on waits for a yes in explainWakePhrase.
                 setOnClickListener { if (isChecked) { isChecked = false; explainWakePhrase() } else setWakePhrase(false) }
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
             .setMessage(
                 "DeskBuddy uses the microphone so you can talk to $BUDDY_NAME.\n\n" +
                     "• It opens only when you double-tap $BUDDY_NAME's face on the screen saver, and closes when you stop " +
-                    "talking, or after a few seconds of silence. “Hey $BUDDY_NAME” is separate, and off until you turn it on.\n" +
+                    "talking, or after a few seconds of silence. “Suno $BUDDY_NAME” is separate, and off until you turn it on.\n" +
                     "• Your words are turned into text on this phone, used for that one request, and then forgotten. " +
                     "Nothing is recorded, saved or sent anywhere.\n" +
                     "• Android shows a green dot whenever the microphone is on."
@@ -99,10 +99,10 @@ class MainActivity : Activity() {
     /** An always-open mic is a bigger step than a double-tap, so it gets its own explanation and its own yes. */
     private fun explainWakePhrase() {
         AlertDialog.Builder(this)
-            .setTitle("Answer to “Hey $BUDDY_NAME”")
+            .setTitle("Answer to “Suno $BUDDY_NAME”")
             .setMessage(
-                "To hear “Hey $BUDDY_NAME”, the microphone stays open the whole time $BUDDY_NAME is on the screen.\n\n" +
-                    "• Everything said nearby is turned into text on this phone, only to look for “Hey $BUDDY_NAME”, and " +
+                "“Suno” is Hindi for “listen”. To hear “Suno $BUDDY_NAME”, the microphone stays open the whole time $BUDDY_NAME is on the screen.\n\n" +
+                    "• Everything said nearby is turned into text on this phone, only to look for “Suno $BUDDY_NAME”, and " +
                     "forgotten at once. Nothing is recorded, saved or sent anywhere.\n" +
                     "• It closes during calls, while the phone lies face down, and when the screen saver ends.\n" +
                     "• Android's green dot stays on all that time, and the phone uses more power.\n\n" +
@@ -141,7 +141,7 @@ class MainActivity : Activity() {
                 !Ears.installed(this) -> "the speech model isn't installed.\n"
                 !allowed -> "off. Use the button below to turn it on. If Android doesn't ask, allow the " +
                     "microphone in Settings > Apps > DeskBuddy > Permissions.\n"
-                Ears.wakePhraseOn(this) -> "on, after a double-tap or “Hey $BUDDY_NAME” (from the next time the screen saver " +
+                Ears.wakePhraseOn(this) -> "on, after a double-tap or “Suno $BUDDY_NAME” (from the next time the screen saver " +
                     "starts). Speech is understood on this phone.\n"
                 else -> "on, after a double-tap. Speech is understood on this phone.\n"
             } +
