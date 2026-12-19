@@ -8,7 +8,7 @@ import java.time.LocalTime
 const val PAUSE = "⏸"
 const val PAUSE_MS = 700
 
-/** The language Kubo speaks, chosen in the DeskBuddy app. */
+/** The language Kubo speaks, chosen in the settings. */
 enum class BuddyLanguage(val label: String) {
     HINDI("हिंदी (Hindi)"),
     HINGLISH("Hinglish"),

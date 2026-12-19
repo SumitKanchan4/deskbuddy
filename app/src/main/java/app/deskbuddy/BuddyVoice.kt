@@ -151,7 +151,7 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
         val t = ++turn
         saying = t
         speaker.execute {
-            // An engine error must not take the screen saver down with it.
+            // An engine error must not take Kubo down with it.
             try { speak(text, sid, t, keep) } catch (e: Exception) { Log.e(TAG, "speaking failed", e) }
             finally { if (saying == t) saying = 0 }
         }

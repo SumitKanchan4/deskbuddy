@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- To hear you after a double-tap on Kubo. Asked for only after the explanation in MainActivity. -->
+    <!-- To hear you after a double-tap on Kubo. Asked for only after the explanation in SettingsActivity. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Only for downloading Kubo's models, after you ask for it. All network use is in Net.kt. The second one tells Wi-Fi from mobile data. -->
@@ -24,12 +24,19 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="DeskBuddy settings" />
 
         <activity
             android:name=".LicensesActivity"

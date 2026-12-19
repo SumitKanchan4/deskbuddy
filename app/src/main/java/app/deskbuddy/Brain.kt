@@ -68,7 +68,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         stop()
         val t = turn
         worker.execute {
-            // A model error must not take the screen saver down with it.
+            // A model error must not take Kubo down with it.
             val reply = try { think(heard, t) } catch (e: Exception) { if (t == turn) Log.e(TAG, "thinking failed", e); null } // being stopped is an exception too
             main.post { if (t == turn) onReply(reply) }
         }

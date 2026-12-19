@@ -1,0 +1,237 @@
+package app.deskbuddy
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.view.View
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+
+/** Settings for Kubo, both as the app and as the screen saver. Also opens from the gear in Android's screen saver settings. */
+class SettingsActivity : Activity() {
+
+    private lateinit var downloadText: TextView
+    private lateinit var downloadButton: Button
+    private lateinit var status: TextView
+    private lateinit var micButton: Button
+    private lateinit var wakeBox: CheckBox
+    private lateinit var reportButton: Button
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        status = TextView(this).apply { textSize = 18f }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            downloadText = TextView(context).apply { textSize = 18f }
+            addView(downloadText)
+            downloadButton = Button(context).apply {
+                setOnClickListener { if (Models.busy) Models.pause() else explainDownload() }
+            }
+            addView(downloadButton)
+            addView(status)
+            addView(TextView(context).apply {
+                text = "\n$BUDDY_NAME's language:"
+                textSize = 18f
+            })
+            addView(RadioGroup(context).apply {
+                val current = buddyLanguage(context)
+                for (language in BuddyLanguage.entries) addView(RadioButton(context).apply {
+                    id = View.generateViewId()
+                    text = language.label
+                    textSize = 18f
+                    isChecked = language == current
+                    setOnCheckedChangeListener { _, checked -> if (checked) setBuddyLanguage(context, language) }
+                })
+            })
+            micButton = Button(context).apply {
+                text = "Let $BUDDY_NAME hear you"
+                setOnClickListener { explainMic() }
+            }
+            addView(micButton)
+            wakeBox = CheckBox(context).apply {
+                text = "Answer to “Suno $BUDDY_NAME”"
+                textSize = 18f
+                // Turning it on waits for a yes in explainWakePhrase.
+                setOnClickListener { if (isChecked) { isChecked = false; explainWakePhrase() } else setWakePhrase(false) }
+            }
+            addView(wakeBox)
+            addView(Button(context).apply {
+                text = "Open screen saver settings"
+                setOnClickListener { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
+            })
+            reportButton = Button(context).apply {
+                text = "Report one of $BUDDY_NAME's replies"
+                setOnClickListener { pickReply() }
+            }
+            addView(reportButton)
+            addView(Button(context).apply {
+                text = "Open-source licences"
+                setOnClickListener { startActivity(Intent(context, LicensesActivity::class.java)) }
+            })
+        }
+        // The help text can outgrow small screens. fitsSystemWindows keeps content clear of the status bar now that apps draw edge to edge.
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(column) })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        followDownload.run()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        downloadText.removeCallbacks(followDownload)
+    }
+
+    private val followDownload = object : Runnable {
+        override fun run() {
+            refresh()
+            if (Models.busy) downloadText.postDelayed(this, 1_000)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        refresh()
+    }
+
+    /** 3 GB and the app's only use of the internet, so it starts only after a yes. */
+    private fun explainDownload() {
+        AlertDialog.Builder(this)
+            .setTitle("Download $BUDDY_NAME's models")
+            .setMessage(
+                "$BUDDY_NAME speaks, hears and thinks with AI models that run on this phone. They are downloaded once, from DeskBuddy's " +
+                    "page on GitHub: %.1f GB to go.\n\n".format((Models.total - Models.have(this)) / 1e9) +
+                    "• Only over Wi-Fi, never mobile data.\n" +
+                    "• Keep this screen open until it's done. If it stops, it goes on from the same place.\n" +
+                    "• GitHub sees your internet address, as any website does. Nothing about you, and nothing you say, is sent."
+            )
+            .setPositiveButton("Download") { _, _ -> Models.download(this); followDownload.run() }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    /** Says what the mic is for before Android asks. Only "Allow" goes on; leaving in any other way is a no. */
+    private fun explainMic() {
+        AlertDialog.Builder(this)
+            .setTitle("$BUDDY_NAME and the microphone")
+            .setMessage(
+                "DeskBuddy uses the microphone so you can talk to $BUDDY_NAME.\n\n" +
+                    "• It opens only when you double-tap $BUDDY_NAME's face, and closes when you stop " +
+                    "talking, or after a few seconds of silence. “Suno $BUDDY_NAME” is separate, and off until you turn it on.\n" +
+                    "• Your words are turned into text on this phone, used for that one request, and then forgotten. " +
+                    "Nothing is recorded, saved or sent anywhere.\n" +
+                    "• Android shows a green dot whenever the microphone is on."
+            )
+            .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    /** An always-open mic is a bigger step than a double-tap, so it gets its own explanation and its own yes. */
+    private fun explainWakePhrase() {
+        AlertDialog.Builder(this)
+            .setTitle("Answer to “Suno $BUDDY_NAME”")
+            .setMessage(
+                "“Suno” is Hindi for “listen”. To hear “Suno $BUDDY_NAME”, the microphone stays open the whole time $BUDDY_NAME is on the screen.\n\n" +
+                    "• Everything said nearby is turned into text on this phone, only to look for “Suno $BUDDY_NAME”, and " +
+                    "forgotten at once. Nothing is recorded, saved or sent anywhere.\n" +
+                    "• It closes during calls, while the phone lies face down, and when $BUDDY_NAME leaves the screen.\n" +
+                    "• Android's green dot stays on all that time, and the phone uses more power.\n\n" +
+                    "You can turn it off here at any time."
+            )
+            .setPositiveButton("Turn on") { _, _ -> setWakePhrase(true) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun pickReply() {
+        val replies = RecentReplies.all
+        val dialog = AlertDialog.Builder(this).setNegativeButton("Cancel", null)
+        if (replies.isEmpty()) dialog.setTitle("Nothing to report").setMessage(
+            "$BUDDY_NAME's last few AI replies can be reported here. They are never saved, so they're gone once Android closes the app."
+        ) else dialog.setTitle("Which reply was bad?").setItems(replies.toTypedArray()) { _, i -> confirmReport(replies[i]) }
+        dialog.show()
+    }
+
+    /** Shows exactly what would be sent. The email app is the second confirmation: nothing goes out until you press send there. */
+    private fun confirmReport(reply: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Report this reply?")
+            .setMessage("“$reply”\n\nThis opens your email app with only this reply in the message, not what you said. " +
+                "It comes from your email address, and nothing is sent until you press send.")
+            .setPositiveButton("Open email") { _, _ ->
+                val mail = Uri.parse("mailto:$REPORT_EMAIL?subject=" + Uri.encode("$BUDDY_NAME reply report") + "&body=" + Uri.encode(reply))
+                try { startActivity(Intent(Intent.ACTION_SENDTO, mail)) }
+                catch (e: ActivityNotFoundException) { Toast.makeText(this, "There's no email app on this phone.", Toast.LENGTH_LONG).show() }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun setWakePhrase(on: Boolean) {
+        Ears.setWakePhrase(this, on)
+        refresh()
+    }
+
+    private fun refresh() {
+        val have = Models.have(this)
+        val missing = if (Models.complete(this)) View.GONE else View.VISIBLE
+        downloadText.visibility = missing
+        downloadButton.visibility = missing
+        downloadText.keepScreenOn = Models.busy
+        downloadText.text = when {
+            Models.busy -> "Downloading $BUDDY_NAME's models: %.2f of %.2f GB. Keep this screen open.".format(have / 1e9, Models.total / 1e9)
+            else -> Models.problem ?: "$BUDDY_NAME needs its models to speak, hear you and think."
+        }
+        downloadButton.text = if (Models.busy) "Pause" else if (have > 0) "Go on with the download" else "Download $BUDDY_NAME's models"
+        val allowed = Ears.allowed(this)
+        micButton.visibility = if (allowed) View.GONE else View.VISIBLE
+        wakeBox.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
+        wakeBox.isChecked = Ears.wakePhraseOn(this)
+        val thinks = Brain.installed(this)
+        reportButton.visibility = if (thinks) View.VISIBLE else View.GONE
+        status.text = "$BUDDY_NAME lives in two places, and these settings are for both:\n" +
+            "• The app: open DeskBuddy and play, on the charger or off it.\n" +
+            "• The screen saver: $BUDDY_NAME keeps you company while the phone charges. Choose DeskBuddy in screen saver settings, " +
+            "and set it to start while charging.\n\n" +
+            "Playing with $BUDDY_NAME:\n" +
+            "• Tap: a smile\n" +
+            "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “start a ten minute timer”, “stop the timer”, “what time is it?” or " +
+            "“be quiet”, in English, Hindi or Hinglish" + (if (thinks) ", or just ask something" else "") + "\n" +
+            "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
+            "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
+            "• Lay it face down: $BUDDY_NAME hushes\n" +
+            "• Two-finger tap: start or stop a 25-minute focus session, then a 5-minute break\n\n" +
+            "$BUDDY_NAME stays quiet during calls and Do Not Disturb. After “be quiet”, talk to $BUDDY_NAME to end the quiet.\n\n" +
+            "Voice: " + (if (KokoroVoice.installed(this)) "$BUDDY_NAME's own voice, made on this phone.\n"
+            else "Android's voice ($BUDDY_NAME's own voice isn't installed).\n") +
+            "Listening: " + when {
+                !Ears.installed(this) -> "the speech model isn't installed.\n"
+                !allowed -> "off. Use the button below to turn it on. If Android doesn't ask, allow the " +
+                    "microphone in Settings > Apps > DeskBuddy > Permissions.\n"
+                Ears.wakePhraseOn(this) -> "on, after a double-tap or “Suno $BUDDY_NAME”. Speech is understood on this phone.\n"
+                else -> "on, after a double-tap. Speech is understood on this phone.\n"
+            } +
+            "Thinking: " + if (thinks) "an AI model on this phone (Gemma). Its answers can be wrong, so check anything important.\n"
+            else "the AI model isn't installed, so $BUDDY_NAME knows only the commands above.\n"
+    }
+
+    private companion object {
+        /** Where reports go. Public, so never a personal address. Must be set before any release. */
+        const val REPORT_EMAIL = ""
+    }
+}

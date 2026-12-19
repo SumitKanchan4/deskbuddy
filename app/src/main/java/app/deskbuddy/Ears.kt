@@ -91,7 +91,7 @@ class Ears(context: Context) {
     fun listen(wakeFirst: Boolean, onOpen: () -> Unit, onHeard: (String?) -> Unit) {
         val t = ++turn
         worker.execute {
-            // A mic or model error must not take the screen saver down with it.
+            // A mic or model error must not take Kubo down with it.
             val text = try { hear(t, wakeFirst, onOpen) } catch (e: Exception) { Log.e(TAG, "listening failed", e); null }
             post(t) { onHeard(text) }
         }
@@ -106,7 +106,7 @@ class Ears(context: Context) {
         main.post { if (t == turn) block() }
     }
 
-    @SuppressLint("MissingPermission") // BuddyDream makes Ears only with the permission; if it goes away, opening fails
+    @SuppressLint("MissingPermission") // Buddy makes Ears only with the permission; if it goes away, opening fails
     private fun hear(t: Int, wakeFirst: Boolean, onOpen: () -> Unit): String? {
         val vad = detector ?: return null
         if (t != turn) return null
@@ -233,7 +233,7 @@ class Ears(context: Context) {
 
         private const val KEY_WAKE_PHRASE = "wake_phrase"
 
-        /** Whether Kubo waits for "Suno Kubo", which keeps the mic open. Off until it's turned on in the DeskBuddy app. */
+        /** Whether Kubo waits for "Suno Kubo", which keeps the mic open. Off until it's turned on in the settings. */
         fun wakePhraseOn(context: Context) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_WAKE_PHRASE, false)
 

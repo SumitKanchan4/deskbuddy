@@ -29,7 +29,7 @@ import kotlin.random.Random
 /** Kubo's face: two glowing eyes and a small mouth, drawn on black. */
 class FaceView(context: Context) : View(context) {
 
-    /** Set by the screen saver whenever the phone's state changes. */
+    /** Set by [Buddy] whenever the phone's state changes. */
     var signals = Signals(hour = 12)
 
     /** Small readout under the face, such as "focus 24:59". Empty hides it. */
