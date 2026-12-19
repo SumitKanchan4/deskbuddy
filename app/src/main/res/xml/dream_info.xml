@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Screen saver metadata: the picture on DeskBuddy's card in Settings > Screen saver. -->
+<!-- Screen saver metadata: the picture on DeskBuddy's card in Settings > Screen saver, and what its gear opens. -->
 <dream xmlns:android="http://schemas.android.com/apk/res/android"
-    android:previewImage="@drawable/dream_preview" />
+    android:previewImage="@drawable/dream_preview"
+    android:settingsActivity="app.deskbuddy/.SettingsActivity" />

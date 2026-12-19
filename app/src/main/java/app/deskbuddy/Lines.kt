@@ -8,7 +8,7 @@ import java.time.LocalTime
 const val PAUSE = "⏸"
 const val PAUSE_MS = 700
 
-/** The language Kubo speaks, chosen in the DeskBuddy app. */
+/** The language Kubo speaks, chosen in the settings. */
 enum class BuddyLanguage(val label: String) {
     HINDI("हिंदी (Hindi)"),
     HINGLISH("Hinglish"),
@@ -115,7 +115,7 @@ class Lines(
             breakEnd = "आराम ख़त्म! जब तैयार हो, बताना।",
             focusAlready = "ध्यान का समय पहले से चल रहा है।",
             notUnderstood = "माफ़ करना, समझ नहीं आया।",
-            cannotHear = "अभी मेरे कान बंद हैं। ऐप खोलकर माइक चालू कर दो।",
+            cannotHear = "अभी मेरे कान बंद हैं। ऐप की सेटिंग में माइक चालू कर दो।",
             cannotDo = "माफ़ करना, यह मेरे बस में नहीं है। समय, ध्यान का टाइमर या गपशप, इनके लिए हाज़िर हूँ मैं।",
             storyComing = "अच्छा, एक कहानी सोचने दो।",
             noAnswer = "माफ़ करना, इसका जवाब नहीं है मेरे पास।",
@@ -145,7 +145,7 @@ class Lines(
             breakEnd = "Break ख़त्म! जब ready हो, बताना।",
             focusAlready = "Focus session पहले से चल रहा है।",
             notUnderstood = "Sorry, समझ नहीं आया।",
-            cannotHear = "अभी मेरे कान बंद हैं। App खोलकर mic on कर दो।",
+            cannotHear = "अभी मेरे कान बंद हैं। App की settings में mic on कर दो।",
             cannotDo = "Sorry, यह मेरे बस में नहीं है। Time, focus timer या गपशप, इनके लिए हाज़िर हूँ मैं।",
             storyComing = "अच्छा, एक कहानी सोचने दो।",
             noAnswer = "Sorry, इसका जवाब नहीं है मेरे पास।",
@@ -176,7 +176,7 @@ class Lines(
             breakEnd = "Break's over. Ready when you are.",
             focusAlready = "We're already focusing.",
             notUnderstood = "Sorry, I didn't get that.",
-            cannotHear = "I can't hear you yet. Open the app and turn on the mic.",
+            cannotHear = "I can't hear you yet. Turn on the mic in the app settings.",
             cannotDo = "Sorry, I can't do that. I can tell the time, run a focus timer, or chat.",
             storyComing = "Okay, let me think of a story.",
             noAnswer = "Sorry, I don't have an answer for that.",
