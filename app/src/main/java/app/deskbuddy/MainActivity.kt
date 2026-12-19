@@ -21,6 +21,8 @@ import android.widget.Toast
 /** Setup screen: Kubo's language, the microphone, and a shortcut to the screen saver settings. */
 class MainActivity : Activity() {
 
+    private lateinit var downloadText: TextView
+    private lateinit var downloadButton: Button
     private lateinit var status: TextView
     private lateinit var micButton: Button
     private lateinit var wakeBox: CheckBox
@@ -33,6 +35,12 @@ class MainActivity : Activity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
+            downloadText = TextView(context).apply { textSize = 18f }
+            addView(downloadText)
+            downloadButton = Button(context).apply {
+                setOnClickListener { if (Models.busy) Models.pause() else explainDownload() }
+            }
+            addView(downloadButton)
             addView(status)
             addView(TextView(context).apply {
                 text = "\n$BUDDY_NAME's language (from the next time the screen saver starts):"
@@ -80,12 +88,40 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        refresh()
+        followDownload.run()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        downloadText.removeCallbacks(followDownload)
+    }
+
+    private val followDownload = object : Runnable {
+        override fun run() {
+            refresh()
+            if (Models.busy) downloadText.postDelayed(this, 1_000)
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         refresh()
+    }
+
+    /** 3 GB and the app's only use of the internet, so it starts only after a yes. */
+    private fun explainDownload() {
+        AlertDialog.Builder(this)
+            .setTitle("Download $BUDDY_NAME's models")
+            .setMessage(
+                "$BUDDY_NAME speaks, hears and thinks with AI models that run on this phone. They are downloaded once, from DeskBuddy's " +
+                    "page on GitHub: %.1f GB to go.\n\n".format((Models.total - Models.have(this)) / 1e9) +
+                    "• Only over Wi-Fi, never mobile data.\n" +
+                    "• Keep this screen open until it's done. If it stops, it goes on from the same place.\n" +
+                    "• GitHub sees your internet address, as any website does. Nothing about you, and nothing you say, is sent."
+            )
+            .setPositiveButton("Download") { _, _ -> Models.download(this); followDownload.run() }
+            .setNegativeButton("Not now", null)
+            .show()
     }
 
     /** Says what the mic is for before Android asks. Only "Allow" goes on; leaving in any other way is a no. */
@@ -152,6 +188,16 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
+        val have = Models.have(this)
+        val missing = if (Models.complete(this)) View.GONE else View.VISIBLE
+        downloadText.visibility = missing
+        downloadButton.visibility = missing
+        downloadText.keepScreenOn = Models.busy
+        downloadText.text = when {
+            Models.busy -> "Downloading $BUDDY_NAME's models: %.2f of %.2f GB. Keep this screen open.".format(have / 1e9, Models.total / 1e9)
+            else -> Models.problem ?: "$BUDDY_NAME needs its models to speak, hear you and think."
+        }
+        downloadButton.text = if (Models.busy) "Pause" else if (have > 0) "Go on with the download" else "Download $BUDDY_NAME's models"
         val allowed = Ears.allowed(this)
         micButton.visibility = if (allowed) View.GONE else View.VISIBLE
         wakeBox.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
