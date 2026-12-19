@@ -62,6 +62,7 @@ fun afterWakePhrase(text: String): String? =
 /**
  * The ways the Hindi model wrote "Hey Kubo" in spike S3 (हे कुबो, एक कूबो, हकूबो, हे गूबो, एक उबो), as whole words.
  * It stayed silent through 47 minutes of Hindi TV and talk, and on 103 phrases that sound alike.
+ * shortcut: it can also set off "Hey Google", which closes Kubo; change the phrase ("Suno Kubo") before a wider release.
  */
 private const val KUBO = "[कख][ुूो]+[बव][ोूवाऊु]*(?=\\s|$)"
 private val HEY_KUBO = Regex("(?:^|\\s)(?:(?:हैे|हे|है|हेक|हिक|ह|एके|एक|ए)\\s*(?:$KUBO|ग[ुू]+[बभ][ोू]+)" +
