@@ -1,6 +1,7 @@
 package app.deskbuddy
 
 import android.content.Context
+import java.time.LocalTime
 
 /** Marks a pause inside a line: the voice says the part before it, stays silent for [PAUSE_MS], then goes on. */
 const val PAUSE = "⏸"
@@ -13,7 +14,7 @@ enum class BuddyLanguage(val label: String) {
     ENGLISH("English"),
 }
 
-private const val PREFS = "settings"
+internal const val PREFS = "settings"
 private const val KEY_LANGUAGE = "language"
 
 /** Kubo speaks Hinglish until another language is chosen. */
@@ -38,10 +39,18 @@ class Lines(
     private val night: String,
     /** Kubo's voice takes its tone from the whole sentence, so reactions are full exclamations, not one word. */
     val shakes: List<String>,
-    val focusStart: String,
+    /** Starting a focus session, from its length in minutes. */
+    val focusStart: (Int) -> String,
     val focusStop: String,
     val breakStart: String,
     val breakEnd: String,
+    /** Asked to start a focus session while one is running. */
+    val focusAlready: String,
+    val notUnderstood: String,
+    /** No mic permission, or no speech model on the phone. */
+    val cannotHear: String,
+    /** The time as a sentence, from the hour (1 to 12) and the minute. */
+    private val clock: (Int, Int) -> String,
     /** Said before every greeting. */
     private val salutation: String? = null,
 ) {
@@ -55,6 +64,8 @@ class Lines(
         return if (salutation == null) line else "$salutation$PAUSE$line"
     }
 
+    fun time(now: LocalTime) = clock((now.hour + 11) % 12 + 1, now.minute)
+
     /** A shake reaction, never the same as [previous], so they don't get old. */
     fun shake(previous: String?, pick: (Int) -> Int): String {
         val choices = shakes.filter { it != previous }
@@ -62,7 +73,8 @@ class Lines(
     }
 
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
-    fun usual(hour: Int) = listOf(greeting(hour)) + shakes + listOf(focusStart, focusStop, breakStart, breakEnd)
+    fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
+        listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -78,10 +90,14 @@ class Lines(
                 "उई माँ! मुझे चक्कर आ रहे हैं!",
                 "अरे अरे अरे! धीरे से!",
             ),
-            focusStart = "चलो, पच्चीस मिनट ध्यान लगाते हैं।",
+            focusStart = { m -> "चलो, ${hindiLength(m)} ध्यान लगाते हैं।" },
             focusStop = "ठीक है, अभी के लिए बस।",
             breakStart = "अब थोड़ा आराम कर लो। बहुत बढ़िया काम!",
             breakEnd = "आराम ख़त्म! जब तैयार हो, बताना।",
+            focusAlready = "ध्यान का समय पहले से चल रहा है।",
+            notUnderstood = "माफ़ करना, समझ नहीं आया।",
+            cannotHear = "अभी मेरे कान बंद हैं। ऐप खोलकर माइक चालू कर दो।",
+            clock = ::hindiClock,
             salutation = RADHE_RADHE,
         )
 
@@ -95,10 +111,15 @@ class Lines(
                 "उई माँ! I'm so dizzy!",
                 "अरे अरे! Easy, easy!",
             ),
-            focusStart = "चलो, 25 minutes focus करते हैं।",
+            focusStart = { m -> "चलो, $m ${if (m == 1) "minute" else "minutes"} focus करते हैं।" },
             focusStop = "Okay, focus बंद।",
             breakStart = "Break time! थोड़ा पानी पी लो। Nice work!",
             breakEnd = "Break ख़त्म! जब ready हो, बताना।",
+            focusAlready = "Focus session पहले से चल रहा है।",
+            notUnderstood = "Sorry, समझ नहीं आया।",
+            cannotHear = "अभी मेरे कान बंद हैं। App खोलकर mic on कर दो।",
+            // On the hour "four बजे" sounds odd, so that one is all Hindi.
+            clock = { h, m -> if (m == 0) hindiClock(h, m) else "अभी ${clockDigits(h, m)} हो रहे हैं।" },
             salutation = RADHE_RADHE,
         )
 
@@ -112,10 +133,14 @@ class Lines(
                 "Whee! I'm so dizzy!",
                 "Whoa! Easy there!",
             ),
-            focusStart = "Let's focus for 25 minutes.",
+            focusStart = { m -> "Let's focus for $m ${if (m == 1) "minute" else "minutes"}." },
             focusStop = "Okay, focus stopped.",
             breakStart = "Time for a break. Nice work!",
             breakEnd = "Break's over. Ready when you are.",
+            focusAlready = "We're already focusing.",
+            notUnderstood = "Sorry, I didn't get that.",
+            cannotHear = "I can't hear you yet. Open the app and turn on the mic.",
+            clock = { h, m -> "It's ${clockDigits(h, m)}." },
         )
 
         fun of(language: BuddyLanguage) = when (language) {
@@ -125,3 +150,33 @@ class Lines(
         }
     }
 }
+
+private fun clockDigits(hour: Int, minute: Int) = "$hour:${minute.toString().padStart(2, '0')}"
+
+/** "अभी चार बजकर पैंतीस मिनट हुए हैं।", with the numbers as words, because the voice reads digits in English. */
+private fun hindiClock(hour: Int, minute: Int): String {
+    val h = HINDI_NUMBERS[hour - 1]
+    return when (minute) {
+        0 -> if (hour == 1) "अभी $h बजा है।" else "अभी $h बजे हैं।"
+        1 -> "अभी $h बजकर एक मिनट हुआ है।"
+        else -> "अभी $h बजकर ${HINDI_NUMBERS[minute - 1]} मिनट हुए हैं।"
+    }
+}
+
+/** "पच्चीस मिनट", "एक घंटा", "दो घंटे तीस मिनट". */
+private fun hindiLength(minutes: Int): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    return listOfNotNull(
+        if (h > 0) "${HINDI_NUMBERS[h - 1]} ${if (h == 1) "घंटा" else "घंटे"}" else null,
+        if (m > 0) "${HINDI_NUMBERS[m - 1]} मिनट" else null,
+    ).joinToString(" ")
+}
+
+/** 1 to 59. */
+internal val HINDI_NUMBERS = (
+    "एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह " +
+    "सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस " +
+    "इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस " +
+    "छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ"
+).split(" ")

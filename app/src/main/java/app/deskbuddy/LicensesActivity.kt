@@ -22,7 +22,8 @@ class LicensesActivity : Activity() {
                 text = "Show licence texts"
                 setOnClickListener {
                     isEnabled = false
-                    notices.text = listOf("apache-2.0.txt", "onnxruntime.txt", "onnxruntime-third-party.txt")
+                    notices.text = listOf("apache-2.0.txt", "onnxruntime.txt", "onnxruntime-third-party.txt",
+                        "indicconformer.txt", "silero-vad.txt")
                         .joinToString("\n\n\n") { assets.open("licenses/$it").bufferedReader().use { r -> r.readText() } }
                 }
             })
@@ -35,7 +36,7 @@ class LicensesActivity : Activity() {
         val SUMMARY = """
             Open-source licences
 
-            $BUDDY_NAME's voice runs entirely on this phone using:
+            $BUDDY_NAME's voice and hearing run entirely on this phone using:
 
             • Kokoro-82M voice model and voices, by hexgrad. Apache License 2.0.
               huggingface.co/hexgrad/Kokoro-82M
@@ -48,6 +49,12 @@ class LicensesActivity : Activity() {
 
             • ONNX Runtime 1.28.2, by Microsoft. MIT License, with the third-party notices below.
               github.com/microsoft/onnxruntime
+
+            • IndicConformer Hindi speech recognition model, by AI4Bharat. MIT License.
+              github.com/AI4Bharat/IndicConformerASR
+
+            • Silero VAD speech detector, by the Silero Team. MIT License.
+              github.com/snakers4/silero-vad
 
         """.trimIndent()
     }

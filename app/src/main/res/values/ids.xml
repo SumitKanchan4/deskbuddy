@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- TalkBack action on Kubo's face: talk to Kubo. -->
+    <item name="action_talk" type="id" />
     <!-- TalkBack action on Kubo's face: start or stop a focus session. -->
     <item name="action_focus" type="id" />
 </resources>

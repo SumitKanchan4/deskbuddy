@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalTime
 
 class LinesTest {
 
@@ -48,6 +49,26 @@ class LinesTest {
         for (line in Lines.ENGLISH.usual(8) + Lines.ENGLISH.usual(23)) assertFalse(line, line.any { Hindi.isHindi("$it") })
         // Hinglish really mixes.
         assertTrue(Lines.HINGLISH.usual(8).any { latin.containsMatchIn(it) && Hindi.isHindi(it) })
+    }
+
+    @Test
+    fun saysHowLongTheFocusIs() {
+        fun at(m: Int) = all.map { it.focusStart(m) }
+        assertEquals(listOf("चलो, दस मिनट ध्यान लगाते हैं।", "चलो, 10 minutes focus करते हैं।", "Let's focus for 10 minutes."), at(10))
+        assertEquals("Let's focus for 1 minute.", Lines.ENGLISH.focusStart(1))
+        assertEquals("चलो, एक घंटा तीस मिनट ध्यान लगाते हैं।", Lines.HINDI.focusStart(90))
+        assertEquals("चलो, दो घंटे ध्यान लगाते हैं।", Lines.HINDI.focusStart(120))
+    }
+
+    @Test
+    fun tellsTheTimeInEachLanguage() {
+        fun at(h: Int, m: Int) = all.map { it.time(LocalTime.of(h, m)) }
+        assertEquals(listOf("अभी चार बजकर पैंतीस मिनट हुए हैं।", "अभी 4:35 हो रहे हैं।", "It's 4:35."), at(16, 35))
+        assertEquals(listOf("अभी बारह बजकर एक मिनट हुआ है।", "अभी 12:01 हो रहे हैं।", "It's 12:01."), at(0, 1))
+        assertEquals(listOf("अभी एक बजा है।", "अभी एक बजा है।", "It's 1:00."), at(13, 0))
+        assertEquals("अभी बारह बजे हैं।", Lines.HINDI.time(LocalTime.NOON))
+        assertEquals("अभी ग्यारह बजकर उनसठ मिनट हुए हैं।", Lines.HINDI.time(LocalTime.of(23, 59)))
+        assertEquals(59, HINDI_NUMBERS.toSet().size)
     }
 
     @Test

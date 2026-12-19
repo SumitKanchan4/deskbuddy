@@ -10,7 +10,9 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Bundle
 import android.os.SystemClock
-import android.util.TypedValue
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
@@ -33,6 +35,15 @@ class FaceView(context: Context) : View(context) {
     /** Small readout under the face, such as "focus 24:59". Empty hides it. */
     var focusText = ""
 
+    /** True while the mic is open. */
+    var listening = false
+
+    /** How loud the room is while listening; read every frame to light up the glow. */
+    var hearingLevel: () -> Float = { 0f }
+
+    /** Double-tap, or TalkBack's custom action. */
+    var onTalk: (() -> Unit)? = null
+
     /** Two-finger tap, or TalkBack's custom action. */
     var onFocusToggle: (() -> Unit)? = null
 
@@ -46,16 +57,17 @@ class FaceView(context: Context) : View(context) {
     }
     private val mouthPaint = Paint(linePaint).apply { alpha = 170 }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF666666.toInt()
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
-    }
     private val timerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = glow; alpha = 120; textAlign = Paint.Align.CENTER
     }
     private val zPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
     private val talkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
     private var talk = 0f
+    private var hearing = 0f
+    private var tilt = 0f
+    private val captionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = glow; alpha = 200 }
+    private var caption: StaticLayout? = null
+    private var captionUntil = 0L
     private val rect = RectF()
     private val spiral = Path()
     private val wave = Path()
@@ -78,17 +90,16 @@ class FaceView(context: Context) : View(context) {
     private var lastFrame = 0L
     private val born = SystemClock.uptimeMillis()
 
-    private var micLevel = 0f
-    private var micStatus = ""
-
     init {
         contentDescription = "$BUDDY_NAME, your desk buddy. Tap to make $BUDDY_NAME happy. " +
-            "Tap with two fingers to start or stop a focus session."
+            "Double-tap to talk. Tap with two fingers to start or stop a focus session."
     }
 
-    fun setMic(level: Float, status: String) {
-        micLevel = level
-        micStatus = status
+    /** Shows [text] under the face for a few seconds: an answer, when Kubo has to stay quiet. */
+    fun show(text: String) {
+        caption = StaticLayout.Builder.obtain(text, 0, text.length, captionPaint, (min(width, height) * 0.8f).toInt())
+            .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+        captionUntil = SystemClock.uptimeMillis() + 5000
     }
 
     /** A short expression that overrides the resting mood for [ms]. */
@@ -102,7 +113,7 @@ class FaceView(context: Context) : View(context) {
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean = performClick()
         // Not long-press: on Android 17 the system screen-saver overlay takes long-press ("Go to DeskBuddy").
         override fun onDoubleTap(e: MotionEvent): Boolean {
-            react(Mood.SURPRISED, 1500)
+            onTalk?.invoke()
             return true
         }
     })
@@ -147,21 +158,24 @@ class FaceView(context: Context) : View(context) {
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_talk, "Talk to $BUDDY_NAME"))
         info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_focus, "Start or stop a focus session"))
     }
 
     override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
-        if (action == R.id.action_focus) {
-            onFocusToggle?.invoke()
-            return true
+        when (action) {
+            R.id.action_talk -> onTalk?.invoke()
+            R.id.action_focus -> onFocusToggle?.invoke()
+            else -> return super.performAccessibilityAction(action, arguments)
         }
-        return super.performAccessibilityAction(action, arguments)
+        return true
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val s = min(w, h).toFloat()
         zPaint.textSize = s * 0.08f
         timerPaint.textSize = s * 0.05f
+        captionPaint.textSize = s * 0.05f
         glowPaint.shader = RadialGradient(
             0f, 0f, s * 0.3f,
             intArrayOf(Color.argb(110, 92, 225, 230), Color.argb(35, 92, 225, 230), Color.TRANSPARENT),
@@ -189,12 +203,15 @@ class FaceView(context: Context) : View(context) {
 
     private fun update(now: Long, dt: Float) {
         val r = reaction
-        mood = if (r != null && now < reactionUntil) r else {
+        mood = if (listening) Mood.LISTENING else if (r != null && now < reactionUntil) r else {
             reaction = null
             baseMood(signals, now - lastTouch)
         }
 
-        if (!touching && now > nextGlance) {
+        if (mood == Mood.LISTENING) {
+            targetX = 0f // eyes on you
+            targetY = 0f
+        } else if (!touching && now > nextGlance) {
             nextGlance = now + Random.nextLong(2500, 7000)
             if (mood == Mood.FOCUSED) {
                 // Eyes down on the work, with a small sideways glance now and then.
@@ -215,9 +232,12 @@ class FaceView(context: Context) : View(context) {
             Mood.QUIET -> 0.55f
             Mood.FOCUSED -> 0.7f
             Mood.CHEERFUL -> 1.05f
+            Mood.LISTENING -> 1.15f
             else -> 1f
         }
         open += (wantOpen - open) * k
+        tilt += ((if (mood == Mood.LISTENING) 7f else 0f) - tilt) * k
+        hearing += ((hearingLevel() * 12f).coerceIn(0f, 1f) - hearing) * k
         // Mouth opening follows the voice: opens fast, closes a little slower, like a real mouth.
         val wantTalk = (voiceLevel() * 7f).coerceIn(0f, 1f)
         talk += (wantTalk - talk) * (1f - exp(-dt * (if (wantTalk > talk) 30f else 15f)))
@@ -262,11 +282,14 @@ class FaceView(context: Context) : View(context) {
         linePaint.alpha = eyeAlpha
         mouthPaint.alpha = (170 * dim).toInt()
 
+        c.save()
+        c.rotate(tilt, cx, cy) // the head leans over to listen
         for (side in floatArrayOf(-1f, 1f)) {
             val ex = cx + side * s * 0.22f
             val ey = cy - s * 0.06f
             c.save()
             c.translate(ex, ey)
+            c.scale(1f + 0.35f * hearing, 1f + 0.35f * hearing) // the glow grows with your voice
             c.drawCircle(0f, 0f, s * 0.3f, glowPaint)
             c.restore()
             when (mood) {
@@ -310,6 +333,7 @@ class FaceView(context: Context) : View(context) {
                 c.drawArc(rect, 30f, 120f, false, mouthPaint)
             }
             Mood.SURPRISED -> c.drawCircle(cx, my, s * 0.03f, mouthPaint)
+            Mood.LISTENING -> c.drawCircle(cx, my, s * 0.015f, mouthPaint)
             Mood.SLEEPY -> {
                 c.drawLine(cx - s * 0.025f, my, cx + s * 0.025f, my, mouthPaint)
                 c.drawText("z", cx + s * 0.4f, cy - s * 0.2f - (t % 2f) * s * 0.04f, zPaint)
@@ -327,22 +351,27 @@ class FaceView(context: Context) : View(context) {
             }
             Mood.NEUTRAL -> c.drawLine(cx - s * 0.045f, my, cx + s * 0.045f, my, mouthPaint)
         }
+        c.restore()
 
-        if (focusText.isNotEmpty()) c.drawText(focusText, cx, cy + s * 0.34f, timerPaint)
+        val written = caption?.takeIf { now < captionUntil }
+        if (written != null) {
+            c.save()
+            c.translate(cx - written.width / 2f, cy + s * 0.29f)
+            written.draw(c)
+            c.restore()
+        } else if (focusText.isNotEmpty()) c.drawText(focusText, cx, cy + s * 0.34f, timerPaint)
 
-        // Mic test readout (debug builds); it drifts with the face too.
-        if (micStatus.isNotEmpty()) {
-            val x = cx - s * 0.15f
-            val y = cy + s * 0.43f
-            c.drawText(micStatus, x, y, textPaint)
-            c.drawRect(x, y + s * 0.015f, x + s * 0.3f * (micLevel * 10f).coerceIn(0f, 1f), y + s * 0.022f, textPaint)
-        }
-
-        postInvalidateOnAnimation()
+        // Drawing 90 times a second cost four times as much power as listening, so a resting face gets fewer frames.
+        if (resting()) postInvalidateDelayed(RESTING_FRAME_MS) else postInvalidateOnAnimation()
     }
+
+    /** Nothing quick is going on: only the slow drift and the glow move. */
+    private fun resting() = !touching && !listening && reaction == null && blinkStart < 0 && talk < 0.01f &&
+        abs(targetX - lookX) + abs(targetY - lookY) < 0.01f
 
     private companion object {
         const val BLINK_MS = 180L
+        const val RESTING_FRAME_MS = 33L // about 30 a second
         const val TWO_FINGER_TAP_MS = 400L
     }
 }

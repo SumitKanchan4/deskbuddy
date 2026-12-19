@@ -54,21 +54,35 @@ class MoodTest {
         assertFalse(canSpeak(afternoon.copy(inCall = true)))
         assertFalse(canSpeak(afternoon.copy(dnd = true)))
         assertFalse(canSpeak(afternoon.copy(faceDown = true)))
+        assertFalse(canSpeak(afternoon.copy(hushed = true)))
+    }
+
+    @Test
+    fun hushedLooksQuietAndStillListens() {
+        assertEquals(Mood.QUIET, baseMood(afternoon.copy(hushed = true), 0))
+        assertEquals(Mood.FOCUSED, baseMood(afternoon.copy(hushed = true, focus = FocusPhase.FOCUS), 0))
+        assertTrue(canListen(afternoon.copy(hushed = true, dnd = true)))
+        assertFalse(canListen(afternoon.copy(inCall = true)))
+        assertFalse(canListen(afternoon.copy(faceDown = true)))
     }
 
     @Test
     fun focusPhases() {
         val start = 1_000_000L
-        assertEquals(FocusPhase.IDLE, focusPhase(0, start))
-        assertEquals(FocusPhase.IDLE, focusPhase(start, start - 1)) // clock moved back
-        assertEquals(FocusPhase.FOCUS, focusPhase(start, start))
-        assertEquals(FocusPhase.FOCUS, focusPhase(start, start + FOCUS_MS - 1))
-        assertEquals(FocusPhase.BREAK, focusPhase(start, start + FOCUS_MS))
-        assertEquals(FocusPhase.BREAK, focusPhase(start, start + FOCUS_MS + BREAK_MS - 1))
-        assertEquals(FocusPhase.IDLE, focusPhase(start, start + FOCUS_MS + BREAK_MS))
-        assertEquals(FOCUS_MS, focusRemainingMs(start, start))
-        assertEquals(BREAK_MS, focusRemainingMs(start, start + FOCUS_MS))
-        assertEquals(0L, focusRemainingMs(start, start + FOCUS_MS + BREAK_MS))
+        assertEquals(FocusPhase.IDLE, focusPhase(0, start, FOCUS_MS))
+        assertEquals(FocusPhase.IDLE, focusPhase(start, start - 1, FOCUS_MS)) // clock moved back
+        assertEquals(FocusPhase.FOCUS, focusPhase(start, start, FOCUS_MS))
+        assertEquals(FocusPhase.FOCUS, focusPhase(start, start + FOCUS_MS - 1, FOCUS_MS))
+        assertEquals(FocusPhase.BREAK, focusPhase(start, start + FOCUS_MS, FOCUS_MS))
+        assertEquals(FocusPhase.BREAK, focusPhase(start, start + FOCUS_MS + BREAK_MS - 1, FOCUS_MS))
+        assertEquals(FocusPhase.IDLE, focusPhase(start, start + FOCUS_MS + BREAK_MS, FOCUS_MS))
+        assertEquals(FOCUS_MS, focusRemainingMs(start, start, FOCUS_MS))
+        assertEquals(BREAK_MS, focusRemainingMs(start, start + FOCUS_MS, FOCUS_MS))
+        assertEquals(0L, focusRemainingMs(start, start + FOCUS_MS + BREAK_MS, FOCUS_MS))
+        val tenMin = 10 * 60_000L
+        assertEquals(FocusPhase.FOCUS, focusPhase(start, start + tenMin - 1, tenMin))
+        assertEquals(FocusPhase.BREAK, focusPhase(start, start + tenMin, tenMin))
+        assertEquals(tenMin, focusRemainingMs(start, start, tenMin))
     }
 
     @Test
