@@ -38,6 +38,9 @@ class FaceView(context: Context) : View(context) {
     /** True while the mic is open. */
     var listening = false
 
+    /** True while Kubo works out an answer. */
+    var thinking = false
+
     /** How loud the room is while listening; read every frame to light up the glow. */
     var hearingLevel: () -> Float = { 0f }
 
@@ -99,7 +102,7 @@ class FaceView(context: Context) : View(context) {
     fun show(text: String) {
         caption = StaticLayout.Builder.obtain(text, 0, text.length, captionPaint, (min(width, height) * 0.8f).toInt())
             .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
-        captionUntil = SystemClock.uptimeMillis() + 5000
+        captionUntil = SystemClock.uptimeMillis() + max(5000, text.length * 80) // time to read it
     }
 
     /** A short expression that overrides the resting mood for [ms]. */
@@ -203,7 +206,7 @@ class FaceView(context: Context) : View(context) {
 
     private fun update(now: Long, dt: Float) {
         val r = reaction
-        mood = if (listening) Mood.LISTENING else if (r != null && now < reactionUntil) r else {
+        mood = if (listening) Mood.LISTENING else if (thinking) Mood.THINKING else if (r != null && now < reactionUntil) r else {
             reaction = null
             baseMood(signals, now - lastTouch)
         }
@@ -211,6 +214,9 @@ class FaceView(context: Context) : View(context) {
         if (mood == Mood.LISTENING) {
             targetX = 0f // eyes on you
             targetY = 0f
+        } else if (mood == Mood.THINKING) {
+            targetX = 0.5f // eyes up and away
+            targetY = -0.9f
         } else if (!touching && now > nextGlance) {
             nextGlance = now + Random.nextLong(2500, 7000)
             if (mood == Mood.FOCUSED) {
@@ -333,6 +339,10 @@ class FaceView(context: Context) : View(context) {
                 c.drawArc(rect, 30f, 120f, false, mouthPaint)
             }
             Mood.SURPRISED -> c.drawCircle(cx, my, s * 0.03f, mouthPaint)
+            Mood.THINKING -> { // three dots, one after the other
+                mouthPaint.strokeWidth = s * 0.025f
+                for (i in 0..(t * 2f % 3f).toInt()) c.drawPoint(cx + (i - 1) * s * 0.045f, my, mouthPaint)
+            }
             Mood.LISTENING -> c.drawCircle(cx, my, s * 0.015f, mouthPaint)
             Mood.SLEEPY -> {
                 c.drawLine(cx - s * 0.025f, my, cx + s * 0.025f, my, mouthPaint)

@@ -33,8 +33,8 @@ import kotlin.math.sqrt
 
 /** How Kubo speaks. Calls come from the main thread. */
 interface BuddyVoice {
-    /** Speaks [text], cutting off anything already playing. */
-    fun say(text: String)
+    /** Speaks [text], cutting off anything already playing. The sound is kept for next time unless [keep] is false. */
+    fun say(text: String, keep: Boolean = true)
 
     /** Stops speaking at once. */
     fun stop()
@@ -134,15 +134,13 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
         }
     }
 
-    override fun say(text: String) = say(text, voiceId)
-
-    /** Speaks [text] in voice [sid], cutting off anything already playing. */
-    fun say(text: String, sid: Int) {
+    override fun say(text: String, keep: Boolean) {
+        val sid = voiceId
         val t = ++turn
         saying = t
         speaker.execute {
             // An engine error must not take the screen saver down with it.
-            try { speak(text, sid, t) } catch (e: Exception) { Log.e(TAG, "speaking failed", e) }
+            try { speak(text, sid, t, keep) } catch (e: Exception) { Log.e(TAG, "speaking failed", e) }
             finally { if (saying == t) saying = 0 }
         }
     }
@@ -187,7 +185,7 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
         return if (i < levelCount) levels[i] else 0f
     }
 
-    private fun speak(text: String, sid: Int, t: Int) {
+    private fun speak(text: String, sid: Int, t: Int, keep: Boolean) {
         if (t != turn || released) return
         silence()
         track.play()
@@ -199,7 +197,7 @@ class KokoroVoice(context: Context, private val onFailed: () -> Unit) : BuddyVoi
         }
         if (!loaded.await(30, TimeUnit.SECONDS)) return
         val audio = generate(text, sid, t) { feed(it, t) } ?: return
-        if (t == turn) saveToCache(text, sid, audio)
+        if (t == turn && keep) saveToCache(text, sid, audio)
     }
 
     /**
@@ -355,7 +353,7 @@ class SystemVoice(context: Context, language: BuddyLanguage, onReady: () -> Unit
         }
     }
 
-    override fun say(text: String) {
+    override fun say(text: String, keep: Boolean) {
         if (!ready) return
         text.split(PAUSE).map { it.trim() }.filter { it.isNotEmpty() }.forEachIndexed { i, part ->
             if (i > 0) tts.playSilentUtterance(PAUSE_MS.toLong(), TextToSpeech.QUEUE_ADD, SILENCE_ID)

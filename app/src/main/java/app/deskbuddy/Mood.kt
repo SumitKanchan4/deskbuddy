@@ -3,7 +3,7 @@ package app.deskbuddy
 import java.util.Locale
 
 /** Everything Kubo's face can show. */
-enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED, LISTENING }
+enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED, LISTENING, THINKING }
 
 /** What Kubo knows about the phone and the day, apart from touches. */
 data class Signals(

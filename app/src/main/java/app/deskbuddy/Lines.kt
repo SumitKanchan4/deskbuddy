@@ -1,6 +1,7 @@
 package app.deskbuddy
 
 import android.content.Context
+import java.math.BigDecimal
 import java.time.LocalTime
 
 /** Marks a pause inside a line: the voice says the part before it, stays silent for [PAUSE_MS], then goes on. */
@@ -49,6 +50,19 @@ class Lines(
     val notUnderstood: String,
     /** No mic permission, or no speech model on the phone. */
     val cannotHear: String,
+    /** Alarms, calls, the weather and so on. */
+    val cannotDo: String,
+    /** Gemma had no answer, or not one fit to say. */
+    val noAnswer: String,
+    /** The phone is getting hot, so thinking has to wait. */
+    val tooHot: String,
+    /** Fixed, because a life may depend on it. shortcut: India's helplines; look them up by country before a release elsewhere. */
+    val emergency: String,
+    val selfHarm: String,
+    /** A sum Kubo can't work out. */
+    val hardSum: String,
+    /** The result of a sum, as digits. */
+    private val result: (String) -> String,
     /** The time as a sentence, from the hour (1 to 12) and the minute. */
     private val clock: (Int, Int) -> String,
     /** Said before every greeting. */
@@ -64,6 +78,8 @@ class Lines(
         return if (salutation == null) line else "$salutation$PAUSE$line"
     }
 
+    fun sum(value: BigDecimal) = result(value.toPlainString())
+
     fun time(now: LocalTime) = clock((now.hour + 11) % 12 + 1, now.minute)
 
     /** A shake reaction, never the same as [previous], so they don't get old. */
@@ -74,7 +90,8 @@ class Lines(
 
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
-        listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear)
+        listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear,
+            cannotDo, noAnswer, tooHot, emergency, selfHarm, hardSum)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -97,6 +114,14 @@ class Lines(
             focusAlready = "ध्यान का समय पहले से चल रहा है।",
             notUnderstood = "माफ़ करना, समझ नहीं आया।",
             cannotHear = "अभी मेरे कान बंद हैं। ऐप खोलकर माइक चालू कर दो।",
+            cannotDo = "माफ़ करना, यह मेरे बस में नहीं है। समय, ध्यान का टाइमर या गपशप, इनके लिए हाज़िर हूँ मैं।",
+            noAnswer = "माफ़ करना, इसका जवाब नहीं है मेरे पास।",
+            tooHot = "थोड़ी गर्मी लग रही है। कुछ देर बाद पूछना।",
+            emergency = "यह गंभीर हो सकता है। अभी एक, एक, दो पर फ़ोन करो, और पास के किसी इंसान को बुलाओ।",
+            selfHarm = "यह सुनकर दुख हुआ, और इसमें अकेले रहने की ज़रूरत नहीं। अभी एक, चार, चार, एक, छह पर फ़ोन करो, वे दिन रात सुनते हैं। " +
+                "ख़तरा अभी है, तो एक, एक, दो पर।",
+            hardSum = "इतना हिसाब मुझसे नहीं होगा।",
+            result = { "जवाब है ${hindiDigits(it)}।" },
             clock = ::hindiClock,
             salutation = RADHE_RADHE,
         )
@@ -118,6 +143,14 @@ class Lines(
             focusAlready = "Focus session पहले से चल रहा है।",
             notUnderstood = "Sorry, समझ नहीं आया।",
             cannotHear = "अभी मेरे कान बंद हैं। App खोलकर mic on कर दो।",
+            cannotDo = "Sorry, यह मेरे बस में नहीं है। Time, focus timer या गपशप, इनके लिए हाज़िर हूँ मैं।",
+            noAnswer = "Sorry, इसका जवाब नहीं है मेरे पास।",
+            tooHot = "थोड़ी गर्मी लग रही है। कुछ देर बाद पूछना।",
+            emergency = "यह serious हो सकता है। अभी one, one, two पर call करो, और पास के किसी इंसान को बुलाओ।",
+            selfHarm = "यह सुनकर दुख हुआ, और इसमें अकेले रहने की ज़रूरत नहीं। अभी one, four, four, one, six पर call करो, वे दिन रात सुनते हैं। " +
+                "ख़तरा अभी है, तो one, one, two पर।",
+            hardSum = "Sorry, इतना हिसाब मुझसे नहीं होगा।",
+            result = { "Answer है $it।" },
             // On the hour "four बजे" sounds odd, so that one is all Hindi.
             clock = { h, m -> if (m == 0) hindiClock(h, m) else "अभी ${clockDigits(h, m)} हो रहे हैं।" },
             salutation = RADHE_RADHE,
@@ -140,6 +173,14 @@ class Lines(
             focusAlready = "We're already focusing.",
             notUnderstood = "Sorry, I didn't get that.",
             cannotHear = "I can't hear you yet. Open the app and turn on the mic.",
+            cannotDo = "Sorry, I can't do that. I can tell the time, run a focus timer, or chat.",
+            noAnswer = "Sorry, I don't have an answer for that.",
+            tooHot = "I'm getting a bit warm. Ask me again in a while.",
+            emergency = "This could be serious. Call one, one, two now, and get someone near you to help.",
+            selfHarm = "I'm so sorry you feel this way, and you don't have to face it alone. Please call one, four, four, one, six now. " +
+                "They listen day and night. If you're in danger right now, call one, one, two.",
+            hardSum = "Sorry, that sum is too hard for me.",
+            result = { "That's $it." },
             clock = { h, m -> "It's ${clockDigits(h, m)}." },
         )
 
@@ -163,6 +204,17 @@ private fun hindiClock(hour: Int, minute: Int): String {
     }
 }
 
+/** "बयालीस", "तीन दशमलव पाँच"; a number too long for words stays as digits. */
+private fun hindiDigits(value: String): String {
+    val (whole, decimals) = (value.removePrefix("-") + ".").split(".")
+    if (whole.length > 7) return value
+    return listOfNotNull(
+        if (value.startsWith("-")) "माइनस" else null,
+        hindiNumber(whole.toInt()),
+        if (decimals.isEmpty()) null else "दशमलव " + decimals.map { hindiNumber(it - '0') }.joinToString(" "),
+    ).joinToString(" ")
+}
+
 /** "पच्चीस मिनट", "एक घंटा", "दो घंटे तीस मिनट". */
 private fun hindiLength(minutes: Int): String {
     val h = minutes / 60
@@ -173,10 +225,13 @@ private fun hindiLength(minutes: Int): String {
     ).joinToString(" ")
 }
 
-/** 1 to 59. */
+/** 1 to 99. */
 internal val HINDI_NUMBERS = (
     "एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह " +
     "सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस " +
     "इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस " +
-    "छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ"
+    "छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ " +
+    "इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर " +
+    "छिहत्तर सतहत्तर अठहत्तर उनासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे " +
+    "इक्यानबे बानबे तिरानबे चौरानबे पचानबे छियानबे सत्तानबे अट्ठानबे निन्यानबे"
 ).split(" ")

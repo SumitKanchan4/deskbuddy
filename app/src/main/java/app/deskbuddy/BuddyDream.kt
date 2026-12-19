@@ -14,6 +14,7 @@ import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.service.dreams.DreamService
 import android.util.Log
 import java.time.LocalTime
@@ -21,7 +22,7 @@ import kotlin.random.Random
 
 /**
  * The screen saver: shows Kubo, greets you once in Kubo's own voice (Kokoro, or Android's voice as a fallback),
- * reacts to the phone's state and motion, runs the focus timer, and listens for a command after a double-tap or "Hey Kubo".
+ * reacts to the phone's state and motion, runs the focus timer, and answers you after a double-tap or "Hey Kubo".
  * Only listening needs a permission: battery, Do Not Disturb, call state and the accelerometer are open to apps.
  */
 class BuddyDream : DreamService(), SensorEventListener {
@@ -34,6 +35,7 @@ class BuddyDream : DreamService(), SensorEventListener {
 
     private var voice: BuddyVoice? = null
     private var ears: Ears? = null
+    private var brain: Brain? = null
     private var listening = false
     private var waiting = false // for "Hey Kubo", with the mic open
     private var wakePhrase = false
@@ -120,6 +122,7 @@ class BuddyDream : DreamService(), SensorEventListener {
         // Loads the speech models now, so the first double-tap doesn't wait for them.
         if (Ears.allowed(this) && Ears.installed(this)) ears = Ears(this)
         wakePhrase = Ears.wakePhraseOn(this)
+        if (ears != null && Brain.installed(this)) brain = Brain(this, language)
     }
 
     override fun onDreamingStopped() {
@@ -133,6 +136,9 @@ class BuddyDream : DreamService(), SensorEventListener {
         stopListening()
         ears?.release()
         ears = null
+        stopThinking()
+        brain?.release()
+        brain = null
         voice?.release()
         voice = null
         super.onDreamingStopped()
@@ -163,19 +169,22 @@ class BuddyDream : DreamService(), SensorEventListener {
         face.signals = new
         Log.i(TAG, "signals $new")
         if (canSpeak(old) && !canSpeak(new)) voice?.stop()
-        if (!canListen(new)) stopListening()
+        if (!canListen(new)) {
+            stopListening()
+            stopThinking()
+        }
         if (old.faceDown != new.faceDown) isScreenBright = !new.faceDown // face down: dim, nobody is looking
     }
 
-    private fun say(text: String) {
+    private fun say(text: String, keep: Boolean = true) {
         if (!canSpeak(signals)) return
         stopListening() // Kubo must not hear its own voice
-        voice?.say(text)
+        voice?.say(text, keep)
     }
 
     /** Answers you out loud, or in writing when Kubo has to stay quiet. */
-    private fun answer(text: String) {
-        if (canSpeak(signals)) say(text) else face.show(text)
+    private fun answer(text: String, keep: Boolean = true) {
+        if (canSpeak(signals)) say(text, keep) else face.show(text)
     }
 
     /** A double-tap opens the mic for one phrase; another one while it's open closes it. */
@@ -185,6 +194,7 @@ class BuddyDream : DreamService(), SensorEventListener {
         update { copy(hushed = false) } // talking to Kubo ends the hush
         val ears = ears ?: return answer(lines.cannotHear)
         voice?.stop()
+        stopThinking()
         waiting = false
         listening = true
         ears.listen(wakeFirst = false, onOpen = { face.listening = true }) { text ->
@@ -196,7 +206,7 @@ class BuddyDream : DreamService(), SensorEventListener {
     /** Opens the mic for "Hey Kubo" if that's turned on. Called every second, so it goes on after anything that stopped it. */
     private fun waitForWakePhrase() {
         val ears = ears ?: return
-        if (!wakePhrase || listening || waiting || !canListen(signals) || voice?.busy() == true) return
+        if (!wakePhrase || listening || waiting || face.thinking || !canListen(signals) || voice?.busy() == true) return
         waiting = true
         ears.listen(wakeFirst = true, onOpen = {
             Log.i(TAG, "heard the wake phrase")
@@ -222,6 +232,7 @@ class BuddyDream : DreamService(), SensorEventListener {
     private fun onHeard(text: String?) {
         if (text == null) return answer(lines.cannotHear)
         if (text.isEmpty()) return face.react(Mood.HAPPY, 1500) // nobody spoke: just smile
+        dangerIn(text)?.let { return answer(if (it == Danger.EMERGENCY) lines.emergency else lines.selfHarm) }
         val command = parseCommand(text)
         Log.i(TAG, "command $command" + if (BuildConfig.DEBUG) " from \"$text\"" else "") // your words only in debug builds
         when (command) {
@@ -233,8 +244,25 @@ class BuddyDream : DreamService(), SensorEventListener {
                 face.react(Mood.QUIET, 3000)
                 update { copy(hushed = true) }
             }
-            null -> answer(lines.notUnderstood)
+            null -> chat(text)
         }
+    }
+
+    /** Anything that isn't a command. */
+    private fun chat(text: String) {
+        answerFromCode(text, lines)?.let { return answer(it) }
+        val brain = brain ?: return answer(lines.notUnderstood)
+        if (getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) return answer(lines.tooHot)
+        face.thinking = true
+        brain.ask(text) { reply ->
+            face.thinking = false
+            if (reply == null) answer(lines.noAnswer) else answer(reply, keep = false) // what Kubo says to you isn't stored
+        }
+    }
+
+    private fun stopThinking() {
+        face.thinking = false
+        brain?.stop()
     }
 
     // No hello in the middle of a focus session.

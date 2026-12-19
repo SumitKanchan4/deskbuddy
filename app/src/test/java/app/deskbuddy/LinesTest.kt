@@ -68,7 +68,7 @@ class LinesTest {
         assertEquals(listOf("अभी एक बजा है।", "अभी एक बजा है।", "It's 1:00."), at(13, 0))
         assertEquals("अभी बारह बजे हैं।", Lines.HINDI.time(LocalTime.NOON))
         assertEquals("अभी ग्यारह बजकर उनसठ मिनट हुए हैं।", Lines.HINDI.time(LocalTime.of(23, 59)))
-        assertEquals(59, HINDI_NUMBERS.toSet().size)
+        assertEquals(99, HINDI_NUMBERS.toSet().size)
     }
 
     @Test

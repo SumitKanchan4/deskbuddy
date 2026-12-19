@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Runs ChatCheck over adb; release builds don't have it. -->
+    <instrumentation android:name=".ChatCheck" android:targetPackage="app.deskbuddy" android:label="Kubo chat check" />
+</manifest>

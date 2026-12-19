@@ -123,12 +123,13 @@ class MainActivity : Activity() {
         micButton.visibility = if (allowed) View.GONE else View.VISIBLE
         wakeBox.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
         wakeBox.isChecked = Ears.wakePhraseOn(this)
+        val thinks = Brain.installed(this)
         status.text = "$BUDDY_NAME keeps you company as your screen saver while the phone charges.\n\n" +
             "Choose DeskBuddy in screen saver settings and set it to start while charging.\n\n" +
             "Playing with $BUDDY_NAME:\n" +
             "• Tap: a smile\n" +
             "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “start a ten minute timer”, “stop the timer”, “what time is it?” or " +
-            "“be quiet”, in English, Hindi or Hinglish\n" +
+            "“be quiet”, in English, Hindi or Hinglish" + (if (thinks) ", or just ask something" else "") + "\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
             "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
             "• Lay it face down: $BUDDY_NAME hushes\n" +
@@ -143,6 +144,8 @@ class MainActivity : Activity() {
                 Ears.wakePhraseOn(this) -> "on, after a double-tap or “Hey $BUDDY_NAME” (from the next time the screen saver " +
                     "starts). Speech is understood on this phone.\n"
                 else -> "on, after a double-tap. Speech is understood on this phone.\n"
-            }
+            } +
+            "Thinking: " + if (thinks) "an AI model on this phone (Gemma). Its answers can be wrong, so check anything important.\n"
+            else "the AI model isn't installed, so $BUDDY_NAME knows only the commands above.\n"
     }
 }
