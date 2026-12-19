@@ -1,6 +1,8 @@
 package app.deskbuddy
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The texts are what the Hindi speech model really wrote: live speech from spike S4, and Indian English PC voices. */
@@ -78,12 +80,18 @@ class CommandsTest {
     fun leavesTheTimeLeftAlone() = check(null, "टाइमर के दस मिनट बचे हैं क्या", "टाइमर में कितने मिनट बचे हैं")
 
     @Test
-    fun hearsItsName() {
-        for (text in listOf("हे कुबो", "एक कुूबो", "हकूबो", "सुनो हे कुबो", "हे गूबो", "एक उबो", "हे कुबो हे कुबो"))
+    fun hearsSunoKubo() {
+        for (text in listOf("सुनो कुबो", "सुनो कूबो", "सुनोकूबो", "सूनो कूबो", "सुनो गूबो", "सुनो उबो", "सनो खुबो", "सुनो क्यूबो", "अरे सुनो कूबो",
+            "सुनो कुबॉय", "सुना कूब", "सनाकूबा", "सुनाक कुब्बो", "सुनोक़ूबोय",
+            "सोनोकूबो", "सोनो कुूबो", "सुनो कुको")) {
             assertEquals(text, "", afterWakePhrase(text))
-        assertEquals("टाइमर बंद करो", afterWakePhrase("हे कुबो टाइमर बंद करो"))
-        assertEquals("टाइम क्या हुआ है", afterWakePhrase("अरे सुनो हे कूबो टाइम क्या हुआ है"))
-        for (text in listOf("", "मुझे कुबूल है", "गुस्से पर काबू रखो", "कब आओगे", "दे फ्लू टू क्यूबा", "है कुछ बोलो", "है गोवा",
-            "एक उबाऊ फिल्म", "ठीक वो", "टाइमर बंद करो")) assertEquals(text, null, afterWakePhrase(text))
+        }
+        assertEquals("टाइमर बंद करो", afterWakePhrase("सुनो कुबो टाइमर बंद करो"))
+        assertEquals("टाइम क्या हुआ है", afterWakePhrase("अरे यार सुनो कूबो टाइम क्या हुआ है"))
+        // Everyday speech, and the old phrase, which opened Google's assistant.
+        for (text in listOf("", "सुनो", "सुनो ना", "सुनो कुछ बोलो", "सुनो कब आओगे", "सुनो खूब सुनो", "उसको सुनो को", "सुनो बाबू", "मैंने सुना कुबूल है", "सोना कुबूल है",
+            "सुनो गोवा चलते हैं", "सुना कुबूल है", "सुना खूब हँसे", "सुनो कुछ", "सुना को", "सुनो कबूतर", "सुनो काबू रखो", "सुनो खुश हो", "हे कूबो", "कूबो", "टाइमर बंद करो")) assertEquals(text, null, afterWakePhrase(text))
+        for (text in listOf("सुन कूबा", "सुनो को", "कूबो", "सिनोखाबॉर")) assertTrue(text, nearWakePhrase(text))
+        for (text in listOf("सुनो कूबो", "टाइमर बंद करो", "आज मौसम कैसा है")) assertFalse(text, nearWakePhrase(text))
     }
 }

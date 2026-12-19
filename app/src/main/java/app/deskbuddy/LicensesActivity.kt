@@ -23,7 +23,7 @@ class LicensesActivity : Activity() {
                 setOnClickListener {
                     isEnabled = false
                     notices.text = listOf("apache-2.0.txt", "onnxruntime.txt", "onnxruntime-third-party.txt",
-                        "indicconformer.txt", "silero-vad.txt")
+                        "indicconformer.txt", "silero-vad.txt", "litertlm-third-party.txt")
                         .joinToString("\n\n\n") { assets.open("licenses/$it").bufferedReader().use { r -> r.readText() } }
                 }
             })
@@ -36,7 +36,7 @@ class LicensesActivity : Activity() {
         val SUMMARY = """
             Open-source licences
 
-            $BUDDY_NAME's voice and hearing run entirely on this phone using:
+            $BUDDY_NAME's voice, hearing and thinking run entirely on this phone using:
 
             • Kokoro-82M voice model and voices, by hexgrad. Apache License 2.0.
               huggingface.co/hexgrad/Kokoro-82M
@@ -55,6 +55,18 @@ class LicensesActivity : Activity() {
 
             • Silero VAD speech detector, by the Silero Team. MIT License.
               github.com/snakers4/silero-vad
+
+            • Gemma 4 E2B language model, by Google. Apache License 2.0.
+              huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
+
+            • LiteRT-LM 0.19.1, by Google. Apache License 2.0, with the third-party notices below.
+              github.com/google-ai-edge/LiteRT-LM
+
+            • Gson 2.14.0, by Google. Apache License 2.0.
+              github.com/google/gson
+
+            • Kotlin libraries 2.4.0 and coroutines 1.11.0, by JetBrains. Apache License 2.0.
+              github.com/JetBrains/kotlin, github.com/Kotlin/kotlinx.coroutines
 
         """.trimIndent()
     }

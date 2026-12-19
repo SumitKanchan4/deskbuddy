@@ -27,7 +27,7 @@ import kotlin.math.min
  * Kubo's hearing: takes down one spoken phrase, fully on the phone. The speech detector (Silero) finds where the
  * phrase starts and ends, and the Hindi model (IndicConformer) writes it down in Devanagari, English words included.
  * The mic is open only from [listen] to the end of the phrase. Audio stays in memory and is dropped at once, and so
- * is everything said before "Hey Kubo".
+ * is everything said before "Suno Kubo".
  * Calls come from the main thread, and the callbacks return there.
  */
 class Ears(context: Context) {
@@ -84,7 +84,7 @@ class Ears(context: Context) {
     }
 
     /**
-     * Listens for one phrase, at once or, with [wakeFirst], after someone says "Hey Kubo", however long that takes.
+     * Listens for one phrase, at once or, with [wakeFirst], after someone says "Suno Kubo", however long that takes.
      * [onOpen] runs once Kubo is really listening to you. [onHeard] gets the text, which is empty if nobody spoke, or
      * null if listening failed. Neither runs after [stop], [release] or a newer call.
      */
@@ -155,7 +155,7 @@ class Ears(context: Context) {
                     if (text.isNotEmpty()) {
                         val request = afterWakePhrase(text) ?: text
                         if (request.isNotEmpty()) return request
-                        awakeSince = total // only "Hey Kubo" again: keep listening
+                        awakeSince = total // only "Suno Kubo" again: keep listening
                     }
                     val waited = total - awakeSince
                     if (waited > RATE * WAIT_S && !vad.isSpeechDetected()) return ""
@@ -164,11 +164,13 @@ class Ears(context: Context) {
                         return writeDown(vad, recent, total)
                     }
                 } else {
+                    if (BuildConfig.DEBUG && nearWakePhrase(text)) Log.i(TAG, "nearly the wake phrase: \"$text\"")
                     val request = afterWakePhrase(text) ?: continue
+                    if (BuildConfig.DEBUG) Log.i(TAG, "wake phrase in \"$text\"")
                     awake = true
                     awakeSince = total
                     post(t, onOpen)
-                    if (request.isNotEmpty()) return request // "Hey Kubo, start a timer" in one breath
+                    if (request.isNotEmpty()) return request // "Suno Kubo, start a timer" in one breath
                 }
             }
             return null
@@ -231,7 +233,7 @@ class Ears(context: Context) {
 
         private const val KEY_WAKE_PHRASE = "wake_phrase"
 
-        /** Whether Kubo waits for "Hey Kubo", which keeps the mic open. Off until it's turned on in the DeskBuddy app. */
+        /** Whether Kubo waits for "Suno Kubo", which keeps the mic open. Off until it's turned on in the DeskBuddy app. */
         fun wakePhraseOn(context: Context) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_WAKE_PHRASE, false)
 

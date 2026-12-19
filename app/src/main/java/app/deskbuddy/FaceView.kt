@@ -38,6 +38,12 @@ class FaceView(context: Context) : View(context) {
     /** True while the mic is open. */
     var listening = false
 
+    /** True while Kubo works out an answer. */
+    var thinking = false
+
+    /** True while that answer is a story: Kubo dreams it up in a thought bubble. */
+    var imagining = false
+
     /** How loud the room is while listening; read every frame to light up the glow. */
     var hearingLevel: () -> Float = { 0f }
 
@@ -49,6 +55,9 @@ class FaceView(context: Context) : View(context) {
 
     /** How loud Kubo's voice is right now; read every frame to move the mouth. */
     var voiceLevel: () -> Float = { 0f }
+
+    /** What Kubo feels about the words being spoken now; read every frame. */
+    var voiceMood: () -> Mood? = { null }
 
     private val glow = 0xFF5CE1E6.toInt()
     private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
@@ -67,6 +76,10 @@ class FaceView(context: Context) : View(context) {
     private var tilt = 0f
     private val captionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = glow; alpha = 200 }
     private var caption: StaticLayout? = null
+    private val captions = ArrayDeque<String>() // still to be shown
+    private val picturePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val bubble = Path()
+    private val lid = Path()
     private var captionUntil = 0L
     private val rect = RectF()
     private val spiral = Path()
@@ -95,11 +108,18 @@ class FaceView(context: Context) : View(context) {
             "Double-tap to talk. Tap with two fingers to start or stop a focus session."
     }
 
-    /** Shows [text] under the face for a few seconds: an answer, when Kubo has to stay quiet. */
+    /** Shows [text] under the face for a few seconds, a part at a time: an answer, when Kubo has to stay quiet. */
     fun show(text: String) {
+        captions.clear()
+        captions += Feeling.unmarked(text).split(PAUSE)
+        showNext()
+    }
+
+    private fun showNext() {
+        val text = captions.removeFirst()
         caption = StaticLayout.Builder.obtain(text, 0, text.length, captionPaint, (min(width, height) * 0.8f).toInt())
             .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
-        captionUntil = SystemClock.uptimeMillis() + 5000
+        captionUntil = SystemClock.uptimeMillis() + max(5000, text.length * 80) // time to read it
     }
 
     /** A short expression that overrides the resting mood for [ms]. */
@@ -181,6 +201,14 @@ class FaceView(context: Context) : View(context) {
             intArrayOf(Color.argb(110, 92, 225, 230), Color.argb(35, 92, 225, 230), Color.TRANSPARENT),
             floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
         )
+        picturePaint.textSize = s * 0.15f
+        // Thought bubble around (0, 0): puffs melted into one cloud.
+        bubble.reset()
+        for (i in 0 until 8) {
+            val b = i * PI.toFloat() / 4
+            bubble.op(Path().apply { addCircle(cos(b) * s * 0.11f, sin(b) * s * 0.08f, s * 0.065f, Path.Direction.CW) }, Path.Op.UNION)
+        }
+        bubble.op(Path().apply { addCircle(0f, 0f, s * 0.09f, Path.Direction.CW) }, Path.Op.UNION)
         // Dizzy eyes: a 2.5-turn spiral around (0, 0).
         spiral.reset()
         val turns = 5 * PI.toFloat()
@@ -203,14 +231,17 @@ class FaceView(context: Context) : View(context) {
 
     private fun update(now: Long, dt: Float) {
         val r = reaction
-        mood = if (listening) Mood.LISTENING else if (r != null && now < reactionUntil) r else {
+        mood = if (listening) Mood.LISTENING else if (thinking) Mood.THINKING else if (r != null && now < reactionUntil) r else {
             reaction = null
-            baseMood(signals, now - lastTouch)
+            voiceMood() ?: baseMood(signals, now - lastTouch)
         }
 
         if (mood == Mood.LISTENING) {
             targetX = 0f // eyes on you
             targetY = 0f
+        } else if (mood == Mood.THINKING) {
+            targetX = 0.5f // eyes up and away
+            targetY = if (imagining && width > height) -0.4f else -0.9f // on the bubble, which is beside the face in landscape
         } else if (!touching && now > nextGlance) {
             nextGlance = now + Random.nextLong(2500, 7000)
             if (mood == Mood.FOCUSED) {
@@ -232,7 +263,9 @@ class FaceView(context: Context) : View(context) {
             Mood.QUIET -> 0.55f
             Mood.FOCUSED -> 0.7f
             Mood.CHEERFUL -> 1.05f
-            Mood.LISTENING -> 1.15f
+            Mood.LISTENING, Mood.SCARED -> 1.15f
+            Mood.SAD -> 0.8f
+            Mood.ANGRY -> 0.85f
             else -> 1f
         }
         open += (wantOpen - open) * k
@@ -272,6 +305,7 @@ class FaceView(context: Context) : View(context) {
         var cy = height / 2f + sin(t / 31f) * s * 0.03f + lookY * s * 0.04f
         if (mood == Mood.CHEERFUL) cy += sin(t * 2.2f) * s * 0.012f // a gentle bounce
         if (mood == Mood.DIZZY) cx += sin(t * 9f) * s * 0.015f // a wobble
+        if (mood == Mood.SCARED) cx += sin(t * 45f) * s * 0.006f // a shiver
 
         val ew = s * 0.2f * (if (mood == Mood.SURPRISED) 1.1f else 1f)
         val eh = max(s * 0.28f * open * blinkFactor(now), s * 0.02f)
@@ -309,7 +343,20 @@ class FaceView(context: Context) : View(context) {
                 else -> {
                     rect.set(ex - ew / 2, ey - eh / 2, ex + ew / 2, ey + eh / 2)
                     val r = min(ew, eh) * 0.45f
+                    c.save()
+                    // Slanted eyelids: down at the outside when sad or scared, down at the nose when angry.
+                    val slant = when (mood) { Mood.SAD -> 0.5f; Mood.SCARED -> 0.25f; Mood.ANGRY -> -0.5f; else -> 0f }
+                    if (slant != 0f) {
+                        val top = ey - eh / 2
+                        lid.rewind()
+                        lid.moveTo(ex - ew, top - s * 0.01f)
+                        lid.lineTo(ex + ew, top - s * 0.01f)
+                        lid.lineTo(if (side * slant > 0) ex + ew else ex - ew, top + eh * abs(slant) * 1.4f)
+                        lid.close()
+                        c.clipOutPath(lid)
+                    }
                     c.drawRoundRect(rect, r, r, eyePaint)
+                    c.restore()
                 }
             }
         }
@@ -333,6 +380,18 @@ class FaceView(context: Context) : View(context) {
                 c.drawArc(rect, 30f, 120f, false, mouthPaint)
             }
             Mood.SURPRISED -> c.drawCircle(cx, my, s * 0.03f, mouthPaint)
+            Mood.SAD -> {
+                rect.set(cx - s * 0.045f, my, cx + s * 0.045f, my + s * 0.06f)
+                c.drawArc(rect, 210f, 120f, false, mouthPaint)
+            }
+            Mood.ANGRY -> c.drawLine(cx - s * 0.04f, my, cx + s * 0.04f, my, mouthPaint)
+            Mood.THINKING -> if (imagining) { // a dreamy little smile
+                rect.set(cx - s * 0.045f, my - s * 0.045f, cx + s * 0.045f, my + s * 0.015f)
+                c.drawArc(rect, 30f, 120f, false, mouthPaint)
+            } else { // three dots, one after the other
+                mouthPaint.strokeWidth = s * 0.025f
+                for (i in 0..(t * 2f % 3f).toInt()) c.drawPoint(cx + (i - 1) * s * 0.045f, my, mouthPaint)
+            }
             Mood.LISTENING -> c.drawCircle(cx, my, s * 0.015f, mouthPaint)
             Mood.SLEEPY -> {
                 c.drawLine(cx - s * 0.025f, my, cx + s * 0.025f, my, mouthPaint)
@@ -343,7 +402,7 @@ class FaceView(context: Context) : View(context) {
                 c.drawPoint(cx, my, mouthPaint)
             }
             Mood.FOCUSED -> c.drawLine(cx - s * 0.035f, my, cx + s * 0.035f, my, mouthPaint)
-            Mood.DIZZY -> {
+            Mood.DIZZY, Mood.SCARED -> {
                 c.save()
                 c.translate(cx, my)
                 c.drawPath(wave, mouthPaint)
@@ -352,7 +411,9 @@ class FaceView(context: Context) : View(context) {
             Mood.NEUTRAL -> c.drawLine(cx - s * 0.045f, my, cx + s * 0.045f, my, mouthPaint)
         }
         c.restore()
+        if (mood == Mood.THINKING && imagining) drawBubble(c, cx, cy, s, t)
 
+        if (now >= captionUntil && captions.isNotEmpty()) showNext()
         val written = caption?.takeIf { now < captionUntil }
         if (written != null) {
             c.save()
@@ -365,12 +426,35 @@ class FaceView(context: Context) : View(context) {
         if (resting()) postInvalidateDelayed(RESTING_FRAME_MS) else postInvalidateOnAnimation()
     }
 
+    /** A thought bubble with one picture after another: above the face, or beside it in landscape. */
+    private fun drawBubble(c: Canvas, cx: Float, cy: Float, s: Float, t: Float) {
+        val beside = width > height
+        val bx = cx + s * (if (beside) 0.66f else 0.2f)
+        val by = cy - s * (if (beside) 0.2f else 0.5f) + sin(t * 1.5f) * s * 0.008f
+        mouthPaint.strokeWidth = s * 0.012f
+        c.save()
+        c.translate(bx, by)
+        c.drawPath(bubble, mouthPaint)
+        val step = t / PICTURE_S
+        val pop = min(1f, (step % 1f) * 5f) // each picture pops up
+        c.scale(pop, pop)
+        c.drawText(PICTURES[step.toInt() % PICTURES.size], 0f, s * 0.055f, picturePaint)
+        c.restore()
+        // Two puffs lead from the head to the bubble.
+        val px = if (beside) 0.40f else 0.13f
+        val py = if (beside) -0.12f else -0.25f
+        c.drawCircle(cx + s * px, cy + s * py, s * 0.013f, mouthPaint)
+        c.drawCircle(cx + s * (px + if (beside) 0.055f else 0.02f), cy + s * (py - if (beside) 0.03f else 0.055f), s * 0.02f, mouthPaint)
+    }
+
     /** Nothing quick is going on: only the slow drift and the glow move. */
     private fun resting() = !touching && !listening && reaction == null && blinkStart < 0 && talk < 0.01f &&
         abs(targetX - lookX) + abs(targetY - lookY) < 0.01f
 
     private companion object {
         const val BLINK_MS = 180L
+        const val PICTURE_S = 1.3f
+        val PICTURES = listOf("🐰", "👑", "🐯", "🌙", "🐘", "🏰", "🐒", "⭐")
         const val RESTING_FRAME_MS = 33L // about 30 a second
         const val TWO_FINGER_TAP_MS = 400L
     }

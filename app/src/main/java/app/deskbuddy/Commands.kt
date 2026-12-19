@@ -55,21 +55,25 @@ private fun number(words: List<String>): Int? {
     }
 }
 
-/** What was said after "Hey Kubo" (empty if nothing was), or null if nobody called Kubo. */
+/** What was said after "Suno Kubo" (empty if nothing was), or null if nobody called Kubo. */
 fun afterWakePhrase(text: String): String? =
-    HEY_KUBO.findAll(text).lastOrNull()?.let { text.substring(it.range.last + 1).trim() }
+    SUNO_KUBO.findAll(text).lastOrNull()?.let { text.substring(it.range.last + 1).trim() }
+
+/** True for speech that may have been "Suno Kubo" written in a way [afterWakePhrase] doesn't know. For tuning. */
+fun nearWakePhrase(text: String) = NEAR.containsMatchIn(text) && afterWakePhrase(text) == null
 
 /**
- * The ways the Hindi model wrote "Hey Kubo" in spike S3 (हे कुबो, एक कूबो, हकूबो, हे गूबो, एक उबो), as whole words.
- * It stayed silent through 47 minutes of Hindi TV and talk, and on 103 phrases that sound alike.
- * shortcut: it can also set off "Hey Google", which closes Kubo; change the phrase ("Suno Kubo") before a wider release.
+ * "Suno Kubo" ("listen, Kubo"), as whole words. It replaced "Hey Kubo", which also set off "Hey Google", and that closed
+ * Kubo. The spellings of the name are the ones the Hindi model wrote in spike S3 (कुबो, कूबो, गूबो, उबो), and for Hindi
+ * computer voices (कुबॉय, कूब, कुब्बो), and from across the room (कुको). "सुनो खूब" is everyday speech, so it doesn't count.
  */
-private const val KUBO = "[कख][ुूो]+[बव][ोूवाऊु]*(?=\\s|$)"
-private val HEY_KUBO = Regex("(?:^|\\s)(?:(?:हैे|हे|है|हेक|हिक|ह|एके|एक|ए)\\s*(?:$KUBO|ग[ुू]+[बभ][ोू]+)" +
-    "|(?:हेक|हिक|एके|एक|ह)\\s*[उऊ]ओ?[बभव][ोूवऊु]+ग?)(?=\\s|$)")
+private const val KUBO = "(?:(?!खूब(?:\\s|$))[कख]़?[ुू]+[बभव]्?ब?[ोूवाऊुॉ]*य?|[कख]ोब[ोू]+|क[ुू]+को|ग[ुू]+[बभ][ोू]+|क्यू\\s?ब[ोूाॉ]+य?|[उऊ]ओ?[बभव][ोूऊु]+)"
+private const val SUNO = "[सश][ुूो]?न[ोूुौा]+क?"
+private val SUNO_KUBO = Regex("(?:^|\\s)$SUNO\\s*$KUBO(?=\\s|$)")
+private val NEAR = Regex("(?:^|\\s)[सशज][ुूोि]?न\\S*\\s*[कखगउऊब]|[कखग][ुूो]+[बभव][ोूऊु]")
 
 /** One spelling for sounds the model writes in several ways: no nukta (फ़ is फ), ँ as ं, and one vowel sign at a time. */
-private fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD)
+internal fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD)
     .replace("\u093C", "").replace('ँ', 'ं').replace(Regex("([\u093E-\u094C])[\u093E-\u094C]+"), "$1").replace(Regex("[।,.?!]"), " ").replace(Regex("\\s+"), " ").trim()
 
 private val HUSH = listOf("चुप", "क्वाइट", "क्वायट", "शांत ", "खामोश", "साइलेंट", "शट अप", "टॉकिंग", "मत बोल", "बोलना बंद")
@@ -83,12 +87,13 @@ private val ASKING = listOf("क्या", "कितना हुआ", "बत
 private val NOT_NOW = listOf("बचा", "बचे", "बची", "बाकी", "लेफ्ट", "हाउ मच", "रिमाइंड", "अलार्म", "इस समय", "इस टाइम")
 private val KITNE_BAJE = Regex("कितन\\S* ब[ाे]?ज")
 
-private val UNITS = listOf("मिनट", "मिनिट", "घंट", "आवर", "अवर")
+internal val UNITS = listOf("मिनट", "मिनिट", "घंट", "आवर", "अवर")
 private val UNCLEAR = setOf("एंड", "साढे", "सवा", "पौने", "पौन")
 private val HALF = setOf("आधा", "आधे", "अधे", "हाफ")
-private val NUMBERS = HINDI_NUMBERS.withIndex().associate { (i, word) -> plain(word) to i + 1 } + mapOf(
-    "पाच" to 5, "छः" to 6, "छे" to 6, "साठ" to 60, "नब्बे" to 90, "सौ" to 100,
+internal val NUMBERS = HINDI_NUMBERS.withIndex().associate { (i, word) -> plain(word) to i + 1 } + mapOf(
+    "पाच" to 5, "छः" to 6, "छे" to 6, "सौ" to 100,
     "वन" to 1, "ओन" to 1, "टू" to 2, "थ्री" to 3, "फोर" to 4, "फाइव" to 5, "सिक्स" to 6, "सेवन" to 7, "एट" to 8, "नाइन" to 9,
-    "टेन" to 10, "तेन" to 10, "ट्वेल्व" to 12, "त्वेल्व" to 12, "फिफ्टीन" to 15, "ट्वेंटी" to 20, "त्वेंटी" to 20,
-    "थर्टी" to 30, "तिर्टी" to 30, "फोर्टी" to 40, "फिफ्टी" to 50, "सिक्सटी" to 60, "नाइनटी" to 90, "हंड्रेड" to 100,
+    "टेन" to 10, "तेन" to 10, "ट्वेल्व" to 12, "त्वेल्व" to 12, "इलेवन" to 11, "थर्टीन" to 13, "फोर्टीन" to 14, "फिफ्टीन" to 15,
+    "सिक्सटीन" to 16, "सेवनटीन" to 17, "सेवंटीन" to 17, "एटीन" to 18, "नाइनटीन" to 19, "ट्वेंटी" to 20, "त्वेंटी" to 20,
+    "थर्टी" to 30, "तिर्टी" to 30, "फोर्टी" to 40, "फिफ्टी" to 50, "सिक्सटी" to 60, "सेवेंटी" to 70, "सेवंटी" to 70, "एटी" to 80, "नाइनटी" to 90, "हंड्रेड" to 100,
 )
