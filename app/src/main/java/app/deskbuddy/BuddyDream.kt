@@ -266,7 +266,9 @@ class BuddyDream : DreamService(), SensorEventListener {
         face.thinking = true
         brain.ask(text) { reply ->
             face.thinking = false
-            if (reply == null) answer(lines.noAnswer) else answer(reply, keep = false) // what Kubo says to you isn't stored
+            if (reply == null) return@ask answer(lines.noAnswer)
+            RecentReplies.add(reply)
+            answer(reply, keep = false) // what Kubo says to you isn't stored
         }
     }
 

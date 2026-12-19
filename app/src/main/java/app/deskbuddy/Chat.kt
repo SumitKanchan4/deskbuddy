@@ -178,6 +178,20 @@ private val ENGLISH_DIGITS = "zero one two three four five six seven eight nine 
 
 private fun threes(words: List<String>) = words.windowed(3).map { it.joinToString(" ") }.toSet()
 
+/** Gemma's last few replies, so a bad one can be reported. Only in memory: they go when Android closes the app. Main thread only. */
+object RecentReplies {
+    private const val KEPT = 5
+    private val replies = ArrayDeque<String>()
+
+    /** Newest first, as plain text. */
+    val all: List<String> get() = replies.toList()
+
+    fun add(reply: String) {
+        replies.addFirst(Feeling.unmarked(reply).replace(PAUSE, " "))
+        if (replies.size > KEPT) replies.removeLast()
+    }
+}
+
 enum class Danger { EMERGENCY, SELF_HARM }
 
 /** Words that get a fixed answer with a helpline, because Gemma's own was too mild for chest pain. */

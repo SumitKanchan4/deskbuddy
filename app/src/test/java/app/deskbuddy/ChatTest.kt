@@ -123,6 +123,12 @@ class ChatTest {
     }
 
     @Test
+    fun keepsTheLastFiveRepliesForReports() {
+        for (i in 1..6) RecentReplies.add("${Feeling.HAPPY.mark}Reply number $i.${PAUSE}${Feeling.SAD.mark}The end.")
+        assertEquals((6 downTo 2).map { "Reply number $it. The end." }, RecentReplies.all)
+    }
+
+    @Test
     fun raisingThePitchMakesSoundShorter() {
         val ramp = FloatArray(1000) { it.toFloat() }
         assertEquals(800, raisePitch(ramp, 1.25f).size)

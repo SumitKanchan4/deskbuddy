@@ -3,7 +3,9 @@ package app.deskbuddy
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -14,6 +16,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 /** Setup screen: Kubo's language, the microphone, and a shortcut to the screen saver settings. */
 class MainActivity : Activity() {
@@ -21,6 +24,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var micButton: Button
     private lateinit var wakeBox: CheckBox
+    private lateinit var reportButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +64,11 @@ class MainActivity : Activity() {
                 text = "Open screen saver settings"
                 setOnClickListener { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
             })
+            reportButton = Button(context).apply {
+                text = "Report one of $BUDDY_NAME's replies"
+                setOnClickListener { pickReply() }
+            }
+            addView(reportButton)
             addView(Button(context).apply {
                 text = "Open-source licences"
                 setOnClickListener { startActivity(Intent(context, LicensesActivity::class.java)) }
@@ -113,6 +122,30 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun pickReply() {
+        val replies = RecentReplies.all
+        val dialog = AlertDialog.Builder(this).setNegativeButton("Cancel", null)
+        if (replies.isEmpty()) dialog.setTitle("Nothing to report").setMessage(
+            "$BUDDY_NAME's last few AI replies can be reported here. They are never saved, so they're gone once Android closes the app."
+        ) else dialog.setTitle("Which reply was bad?").setItems(replies.toTypedArray()) { _, i -> confirmReport(replies[i]) }
+        dialog.show()
+    }
+
+    /** Shows exactly what would be sent. The email app is the second confirmation: nothing goes out until you press send there. */
+    private fun confirmReport(reply: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Report this reply?")
+            .setMessage("“$reply”\n\nThis opens your email app with only this reply in the message, not what you said. " +
+                "It comes from your email address, and nothing is sent until you press send.")
+            .setPositiveButton("Open email") { _, _ ->
+                val mail = Uri.parse("mailto:$REPORT_EMAIL?subject=" + Uri.encode("$BUDDY_NAME reply report") + "&body=" + Uri.encode(reply))
+                try { startActivity(Intent(Intent.ACTION_SENDTO, mail)) }
+                catch (e: ActivityNotFoundException) { Toast.makeText(this, "There's no email app on this phone.", Toast.LENGTH_LONG).show() }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun setWakePhrase(on: Boolean) {
         Ears.setWakePhrase(this, on)
         refresh()
@@ -124,6 +157,7 @@ class MainActivity : Activity() {
         wakeBox.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
         wakeBox.isChecked = Ears.wakePhraseOn(this)
         val thinks = Brain.installed(this)
+        reportButton.visibility = if (thinks) View.VISIBLE else View.GONE
         status.text = "$BUDDY_NAME keeps you company as your screen saver while the phone charges.\n\n" +
             "Choose DeskBuddy in screen saver settings and set it to start while charging.\n\n" +
             "Playing with $BUDDY_NAME:\n" +
@@ -147,5 +181,10 @@ class MainActivity : Activity() {
             } +
             "Thinking: " + if (thinks) "an AI model on this phone (Gemma). Its answers can be wrong, so check anything important.\n"
             else "the AI model isn't installed, so $BUDDY_NAME knows only the commands above.\n"
+    }
+
+    private companion object {
+        /** Where reports go. Public, so never a personal address. Must be set before any release. */
+        const val REPORT_EMAIL = ""
     }
 }
