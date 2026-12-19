@@ -253,6 +253,7 @@ class BuddyDream : DreamService(), SensorEventListener {
         answerFromCode(text, lines)?.let { return answer(it) }
         val brain = brain ?: return answer(lines.notUnderstood)
         if (getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) return answer(lines.tooHot)
+        if (wantsStory(text)) answer(lines.storyComing)
         face.thinking = true
         brain.ask(text) { reply ->
             face.thinking = false

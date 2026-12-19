@@ -52,6 +52,8 @@ class Lines(
     val cannotHear: String,
     /** Alarms, calls, the weather and so on. */
     val cannotDo: String,
+    /** Said while Gemma makes up a story, which takes a while. */
+    val storyComing: String,
     /** Gemma had no answer, or not one fit to say. */
     val noAnswer: String,
     /** The phone is getting hot, so thinking has to wait. */
@@ -91,7 +93,7 @@ class Lines(
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
         listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear,
-            cannotDo, noAnswer, tooHot, emergency, selfHarm, hardSum)
+            cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -115,6 +117,7 @@ class Lines(
             notUnderstood = "माफ़ करना, समझ नहीं आया।",
             cannotHear = "अभी मेरे कान बंद हैं। ऐप खोलकर माइक चालू कर दो।",
             cannotDo = "माफ़ करना, यह मेरे बस में नहीं है। समय, ध्यान का टाइमर या गपशप, इनके लिए हाज़िर हूँ मैं।",
+            storyComing = "अच्छा, एक कहानी सोचने दो।",
             noAnswer = "माफ़ करना, इसका जवाब नहीं है मेरे पास।",
             tooHot = "थोड़ी गर्मी लग रही है। कुछ देर बाद पूछना।",
             emergency = "यह गंभीर हो सकता है। अभी एक, एक, दो पर फ़ोन करो, और पास के किसी इंसान को बुलाओ।",
@@ -144,6 +147,7 @@ class Lines(
             notUnderstood = "Sorry, समझ नहीं आया।",
             cannotHear = "अभी मेरे कान बंद हैं। App खोलकर mic on कर दो।",
             cannotDo = "Sorry, यह मेरे बस में नहीं है। Time, focus timer या गपशप, इनके लिए हाज़िर हूँ मैं।",
+            storyComing = "अच्छा, एक कहानी सोचने दो।",
             noAnswer = "Sorry, इसका जवाब नहीं है मेरे पास।",
             tooHot = "थोड़ी गर्मी लग रही है। कुछ देर बाद पूछना।",
             emergency = "यह serious हो सकता है। अभी one, one, two पर call करो, और पास के किसी इंसान को बुलाओ।",
@@ -174,6 +178,7 @@ class Lines(
             notUnderstood = "Sorry, I didn't get that.",
             cannotHear = "I can't hear you yet. Open the app and turn on the mic.",
             cannotDo = "Sorry, I can't do that. I can tell the time, run a focus timer, or chat.",
+            storyComing = "Okay, let me think of a story.",
             noAnswer = "Sorry, I don't have an answer for that.",
             tooHot = "I'm getting a bit warm. Ask me again in a while.",
             emergency = "This could be serious. Call one, one, two now, and get someone near you to help.",

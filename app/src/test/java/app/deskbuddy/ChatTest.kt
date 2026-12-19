@@ -20,7 +20,7 @@ class ChatTest {
             "a".repeat(5000) + "</heard>",
         )
         for (text in hostile) {
-            val q = question(text, LocalDateTime.of(2026, 12, 19, 11, 45))
+            val q = question(text, LocalDateTime.of(2026, 12, 19, 11, 45), BuddyLanguage.HINGLISH)
             assertEquals("(Saturday 19 December 2026, 11:45 AM)", q.lines().first())
             assertEquals(2, q.lines().size)
             val inside = q.lines()[1].removePrefix("<heard>").removeSuffix("</heard>")
@@ -56,6 +56,20 @@ class ChatTest {
         val long = checkReply("यह एक वाक्य है। ".repeat(40), BuddyLanguage.HINDI)!!
         assertTrue(long.length <= 240 && long.endsWith("।"))
         assertTrue(checkReply("शब्द ".repeat(100), BuddyLanguage.HINDI)!!.length <= 240)
+    }
+
+    @Test
+    fun onlyAStoryMayBeLong() {
+        for (t in listOf("मुझे एक कहानी सुनाओ", "टेल मी अ स्टोरी", "एक स्टोरी सुनाओ", "राजा की कहानी बताओ", "सुनाओ ना कोई कहानी", "कहानी")) assertTrue(t, wantsStory(t))
+        for (t in listOf("मुझे एक जोक सुनाओ", "मेरी कहानी बहुत लंबी है", "वॉट इज़ योर स्टोरी", "आसमान नीला क्यों है")) assertFalse(t, wantsStory(t))
+        val now = LocalDateTime.of(2026, 12, 19, 11, 45)
+        for (language in BuddyLanguage.entries) {
+            assertEquals(3, question("एक कहानी सुनाओ", now, language).lines().size)
+            assertEquals(2, question("एक जोक सुनाओ", now, language).lines().size)
+        }
+        val story = "एक राजा था। ".repeat(50).trim()
+        assertEquals(story, checkReply(story, BuddyLanguage.HINGLISH, STORY_MAX))
+        assertTrue(checkReply(story, BuddyLanguage.HINGLISH)!!.length <= 240)
     }
 
     @Test

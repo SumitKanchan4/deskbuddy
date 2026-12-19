@@ -56,7 +56,6 @@ class Brain(context: Context, private val language: BuddyLanguage) {
                 initialMessages = examples(language).flatMap { (q, a) -> listOf(Message.user(fenced(q)), Message.model(a)) },
                 samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.7, seed = Random.nextInt(1, Int.MAX_VALUE)),
                 prefillPrefaceOnInit = true, // reading the instructions takes a second, so not while you wait
-                maxOutputToken = MAX_REPLY_TOKENS,
             ))
             Log.i(TAG, "Gemma ready in ${SystemClock.elapsedRealtime() - t0} ms, instructions take ${start?.getTokenCount()} of $MAX_TOKENS tokens")
         } catch (t: Throwable) {
@@ -78,12 +77,18 @@ class Brain(context: Context, private val language: BuddyLanguage) {
     private fun think(heard: String, t: Int): String? {
         if (t != turn) return null
         val t0 = SystemClock.elapsedRealtime()
+        val story = wantsStory(heard)
         val raw = (start ?: return null).clone().use { chat ->
             thinking = chat
-            try { if (t == turn) chat.sendMessage(question(heard, LocalDateTime.now())).toString() else return null } finally { thinking = null }
+            try {
+                if (t != turn) return null
+                chat.sendMessage(question(heard, LocalDateTime.now(), language),
+                    maxOutputToken = if (story) MAX_STORY_TOKENS else MAX_REPLY_TOKENS).toString()
+            } finally { thinking = null }
         }
-        return checkReply(raw, language).also {
+        return (if (story) checkReply(raw, language, STORY_MAX) else checkReply(raw, language)).also {
             Log.i(TAG, "thought for ${SystemClock.elapsedRealtime() - t0} ms" + if (it == null) ", reply dropped" else "")
+            if (BuildConfig.DEBUG) Log.i(TAG, "Gemma said \"$raw\"") // only in debug builds, like your words
         }
     }
 
@@ -108,6 +113,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         private const val TAG = "DeskBuddyBrain"
         private const val MAX_TOKENS = 1024 // the instructions, one question and one reply
         private const val MAX_REPLY_TOKENS = 80
+        private const val MAX_STORY_TOKENS = 260
 
         private fun modelFile(context: Context) = File(context.filesDir, "gemma/gemma-4-E2B-it.litertlm")
 
