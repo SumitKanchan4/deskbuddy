@@ -50,7 +50,11 @@ class Lines(
     val notUnderstood: String,
     /** No mic permission, or no speech model on the phone. */
     val cannotHear: String,
-    /** Alarms, calls, the weather and so on. */
+    /** Asked for the weather without a location: no permission, or it's off on the phone. */
+    val whereAmI: String,
+    /** The weather and the news need the internet, and there is none. */
+    val noInternet: String,
+    /** Alarms, calls and so on. */
     val cannotDo: String,
     /** Said while Gemma makes up a story, which takes a while. */
     val storyComing: String,
@@ -114,7 +118,7 @@ class Lines(
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
         listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear,
-            cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings)
+            whereAmI, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -137,7 +141,9 @@ class Lines(
             focusAlready = "ध्यान का समय पहले से चल रहा है।",
             notUnderstood = "माफ़ कीजिए, समझ नहीं आया।",
             cannotHear = "अभी मेरे कान बंद हैं। ऐप की सेटिंग में माइक चालू कर दीजिए।",
-            cannotDo = "माफ़ कीजिए, यह मेरे बस में नहीं है। समय, ध्यान का टाइमर, कुछ याद दिलाना या गपशप, इनके लिए हाज़िर हूँ मैं।",
+            whereAmI = "मौसम के लिए मुझे आपका इलाका पता होना चाहिए। ऐप की सेटिंग में, और फ़ोन में, लोकेशन चालू कर दीजिए।",
+            noInternet = "अभी इंटरनेट नहीं मिल रहा। थोड़ी देर बाद पूछिएगा।",
+            cannotDo = "माफ़ कीजिए, यह मेरे बस में नहीं है। समय, मौसम, ख़बरें, ध्यान का टाइमर, कुछ याद दिलाना या गपशप, इनके लिए हाज़िर हूँ मैं।",
             storyComing = "अच्छा, एक कहानी सोचने दीजिए।",
             noAnswer = "माफ़ कीजिए, इसका जवाब नहीं है मेरे पास।",
             tooHot = "थोड़ी गर्मी लग रही है। कुछ देर बाद पूछिएगा।",
@@ -178,7 +184,9 @@ class Lines(
             focusAlready = "Focus session पहले से चल रहा है।",
             notUnderstood = "Sorry, समझ नहीं आया।",
             cannotHear = "अभी मेरे कान बंद हैं। App की settings में mic on कर दीजिए।",
-            cannotDo = "Sorry, यह मेरे बस में नहीं है। Time, focus timer, reminder या गपशप, इनके लिए हाज़िर हूँ मैं।",
+            whereAmI = "मौसम के लिए मुझे आपका area पता होना चाहिए। App की settings में, और phone में, location on कर दीजिए।",
+            noInternet = "अभी internet नहीं मिल रहा। थोड़ी देर बाद पूछिएगा।",
+            cannotDo = "Sorry, यह मेरे बस में नहीं है। Time, मौसम, news, focus timer, reminder या गपशप, इनके लिए हाज़िर हूँ मैं।",
             storyComing = "अच्छा, एक कहानी सोचने दीजिए।",
             noAnswer = "Sorry, इसका जवाब नहीं है मेरे पास।",
             tooHot = "थोड़ी गर्मी लग रही है। कुछ देर बाद पूछिएगा।",
@@ -220,7 +228,9 @@ class Lines(
             focusAlready = "We're already focusing.",
             notUnderstood = "Sorry, I didn't get that.",
             cannotHear = "I can't hear you yet. Turn on the mic in the app settings.",
-            cannotDo = "Sorry, I can't do that. I can tell the time, run a focus timer, remind you of things, or chat.",
+            whereAmI = "I need to know your area for the weather. Please turn on location in the app settings, and on your phone.",
+            noInternet = "I can't reach the internet right now. Please ask me again in a while.",
+            cannotDo = "Sorry, I can't do that. I can tell the time, the weather and the news, run a focus timer, remind you of things, or chat.",
             storyComing = "Okay, let me think of a story.",
             noAnswer = "Sorry, I don't have an answer for that.",
             tooHot = "I'm getting a bit warm. Ask me again in a while.",
@@ -264,7 +274,7 @@ private fun hindiClock(hour: Int, minute: Int): String {
 }
 
 /** "बयालीस", "तीन दशमलव पाँच"; a number too long for words stays as digits. */
-private fun hindiDigits(value: String): String {
+internal fun hindiDigits(value: String): String {
     val (whole, decimals) = (value.removePrefix("-") + ".").split(".")
     if (whole.length > 7) return value
     return listOfNotNull(
@@ -283,6 +293,10 @@ private fun hindiLength(minutes: Int): String {
         if (m > 0) "${HINDI_NUMBERS[m - 1]} मिनट" else null,
     ).joinToString(" ")
 }
+
+/** [text] with its numbers as words. */
+internal fun hindiNumbersIn(text: String) =
+    text.replace(Regex("(?<=\\d),(?=\\d)"), "").replace(Regex("\\d+(\\.\\d+)?")) { hindiDigits(it.value) }
 
 /** 1 to 99. */
 internal val HINDI_NUMBERS = (

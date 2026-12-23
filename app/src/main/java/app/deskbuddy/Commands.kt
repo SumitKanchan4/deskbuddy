@@ -3,7 +3,7 @@ package app.deskbuddy
 import java.text.Normalizer
 
 /** What you can ask Kubo to do by voice, without Gemma. */
-enum class Command { TIME, FOCUS_START, FOCUS_STOP, HUSH }
+enum class Command { TIME, FOCUS_START, FOCUS_STOP, HUSH, WEATHER, NEWS }
 
 /**
  * Finds the command in what the Hindi speech model wrote, or null if there is none. The model writes everything in
@@ -16,6 +16,8 @@ fun parseCommand(text: String): Command? {
     val focus = has(FOCUS) || has(TIME) && has(UNITS) && has(START) // "दस मिनट का टाइम स्टार्ट करो"
     return when {
         has(HUSH) || t.trim() in HUSH_ALONE -> Command.HUSH
+        asksWeather(t) -> Command.WEATHER
+        asksNews(t) -> Command.NEWS
         has(NOT) -> null // "don't start the timer" must not start it
         focus && has(STOP) -> Command.FOCUS_STOP
         (focus || "ध्यान" in t) && (has(START) || has(UNITS) && !has(NOT_NOW)) ->

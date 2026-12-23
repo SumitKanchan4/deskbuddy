@@ -27,6 +27,7 @@ class SettingsActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var micButton: Button
     private lateinit var wakeBox: CheckBox
+    private lateinit var placeButton: Button
     private lateinit var notifyButton: Button
     private lateinit var onTimeButton: Button
     private lateinit var reportButton: Button
@@ -71,6 +72,11 @@ class SettingsActivity : Activity() {
                 setOnClickListener { if (isChecked) { isChecked = false; explainWakePhrase() } else setWakePhrase(false) }
             }
             addView(wakeBox)
+            placeButton = Button(context).apply {
+                text = "Let $BUDDY_NAME know your area"
+                setOnClickListener { explainPlace() }
+            }
+            addView(placeButton)
             addView(Button(context).apply {
                 text = "Your reminders and notes"
                 setOnClickListener { showKept() }
@@ -125,7 +131,7 @@ class SettingsActivity : Activity() {
         refresh()
     }
 
-    /** 3 GB and the app's only use of the internet, so it starts only after a yes. */
+    /** 3 GB, so it starts only after a yes. */
     private fun explainDownload() {
         AlertDialog.Builder(this)
             .setTitle("Download $BUDDY_NAME's models")
@@ -171,6 +177,21 @@ class SettingsActivity : Activity() {
                     "You can turn it off here at any time."
             )
             .setPositiveButton("Turn on") { _, _ -> setWakePhrase(true) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun explainPlace() {
+        AlertDialog.Builder(this)
+            .setTitle("$BUDDY_NAME and your area")
+            .setMessage(
+                "To tell you the weather, $BUDDY_NAME needs to know roughly where you are.\n\n" +
+                    "• DeskBuddy asks only for your approximate location, never the exact one, and rounds it to about 10 km before it leaves the phone.\n" +
+                    "• It's looked up only when you ask about the weather, and DeskBuddy never saves it.\n" +
+                    "• The rounded area goes to a weather service, Open-Meteo.com. It sees your internet address, as any website does, and says it " +
+                    "deletes its logs after 90 days. Nothing you say, and nothing else about you, is sent."
+            )
+            .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 2) }
             .setNegativeButton("Not now", null)
             .show()
     }
@@ -265,6 +286,8 @@ class SettingsActivity : Activity() {
         micButton.visibility = if (allowed) View.GONE else View.VISIBLE
         wakeBox.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
         wakeBox.isChecked = Ears.wakePhraseOn(this)
+        val knowsPlace = Weather.allowed(this)
+        placeButton.visibility = if (knowsPlace) View.GONE else View.VISIBLE
         notifyButton.visibility = if (KeptItems.canNotify(this)) View.GONE else View.VISIBLE
         onTimeButton.visibility = if (getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) View.GONE else View.VISIBLE
         val thinks = Brain.installed(this)
@@ -277,6 +300,8 @@ class SettingsActivity : Activity() {
             "• Tap: a smile\n" +
             "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “start a ten minute timer”, “stop the timer”, “what time is it?” or " +
             "“be quiet”, in English, Hindi or Hinglish" + (if (thinks) ", or just ask something" else "") + "\n" +
+            "• Weather: ask “how's the weather?” or “will it rain tomorrow?”\n" +
+            "• News: say “aaj ki news sunao” or “what's the news?”\n" +
             "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes” or “note this, buy milk”, then tap Save on the " +
             "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
@@ -293,6 +318,10 @@ class SettingsActivity : Activity() {
                 Ears.wakePhraseOn(this) -> "on, after a double-tap or “Suno $BUDDY_NAME”. Speech is understood on this phone.\n"
                 else -> "on, after a double-tap. Speech is understood on this phone.\n"
             } +
+            "Weather: " + (if (knowsPlace) "for your approximate area, from Open-Meteo.com.\n"
+            else "off. Use the button below to turn it on. If Android doesn't ask, allow the location in Settings > Apps > DeskBuddy > Permissions.\n") +
+            "News: three headlines from the BBC, looked up when you ask. The BBC sees your internet address, as any website does.\n" +
+            "Internet: used only for the weather, the news and the model download.\n" +
             "Thinking: " + if (thinks) "an AI model on this phone (Gemma). Its answers can be wrong, so check anything important.\n"
             else "the AI model isn't installed, so $BUDDY_NAME knows only the commands above.\n"
     }

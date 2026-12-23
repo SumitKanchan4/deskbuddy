@@ -55,6 +55,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var language = BuddyLanguage.HINGLISH
     private var lines = Lines.HINGLISH
     private var opening: String? = null // the first thing to say
+    private var lookup = 0 // goes up when Kubo looks something up or gives up on it, so a late answer stays unsaid
     private var aloneSince = 0L // when you last touched or talked to Kubo, or it said something
     private var serious = false // you told Kubo about something bad, so no jokes until you talk to it again
     private var lastAntic: Antic? = null
@@ -276,11 +277,32 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             Command.FOCUS_START -> if (signals.focus == FocusPhase.FOCUS) answer(lines.focusAlready)
                 else startFocus(parseMinutes(text) ?: FOCUS_MIN)
             Command.FOCUS_STOP -> stopFocus()
+            Command.WEATHER -> lookUp({ Weather.ask(context, it) }) {
+                answer(weatherLine(it, asksTomorrow(text), language, asksFog(text)), keep = false)
+            }
+            Command.NEWS -> lookUp({ News.ask(context, language, it) }) {
+                val news = newsText(it, language)
+                face.show(news)
+                say(news, keep = false)
+            }
             Command.HUSH -> {
                 face.react(Mood.QUIET, 3000)
                 update { copy(hushed = true) }
             }
             null -> chat(text)
+        }
+    }
+
+    /** Thinks while [ask] gets something from the internet, then does [onFound] or says what's missing. */
+    private fun <T> lookUp(ask: ((Result<T>) -> Unit) -> Unit, onFound: (T) -> Unit) {
+        val mine = ++lookup
+        face.imagining = false
+        face.thinking = true
+        ask { result ->
+            if (mine != lookup) return@ask
+            face.thinking = false
+            result.onSuccess(onFound)
+                .onFailure { answer(if (it is Weather.NoPlace) lines.whereAmI else lines.noInternet) }
         }
     }
 
@@ -392,6 +414,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     }
 
     private fun stopThinking() {
+        lookup++
         face.thinking = false
         brain?.stop()
     }
