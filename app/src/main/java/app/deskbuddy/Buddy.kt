@@ -16,6 +16,7 @@ import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -54,6 +55,10 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var language = BuddyLanguage.HINGLISH
     private var lines = Lines.HINGLISH
     private var opening: String? = null // the first thing to say
+    private var aloneSince = 0L // when you last touched or talked to Kubo, or it said something
+    private var serious = false // you told Kubo about something bad, so no jokes until you talk to it again
+    private var lastAntic: Antic? = null
+    private var nextAntic = 0L
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -71,8 +76,10 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             refreshFocus(announce = true)
             remindIfDue()
             waitForWakePhrase()
+            val busy = listening || face.thinking || voice?.busy() == true || card.visibility == View.VISIBLE
             // In the app the screen may go dark when you leave Kubo alone, but not in the middle of something.
-            face.keepScreenOn = listening || face.thinking || voice?.busy() == true || signals.focus != FocusPhase.IDLE || card.visibility == View.VISIBLE
+            face.keepScreenOn = busy || signals.focus != FocusPhase.IDLE
+            if (busy || serious || !canPlay(signals)) touched() else keepCompany()
             handler.postDelayed(this, 1000)
         }
     }
@@ -80,6 +87,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private val face = FaceView(context).apply {
         onFocusToggle = ::toggleFocus
         onTalk = ::toggleTalk
+        onTouched = ::touched
         hearingLevel = { ears?.level ?: 0f }
         voiceLevel = { voice?.level() ?: 0f }
         voiceMood = { voice?.mood() }
@@ -115,6 +123,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         update {
             copy(batteryPct = batteryPct(battery), inCall = isCallMode(audio.mode), dnd = isDnd(), focus = lastPhase)
         }
+        touched()
         handler.post(tick)
 
         // Settings apply from the next start.
@@ -256,7 +265,9 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     internal fun onHeard(text: String?) {
         if (text == null) return answer(lines.cannotHear)
         if (text.isEmpty()) return face.react(Mood.HAPPY, 1500) // nobody spoke: just smile
-        dangerIn(text)?.let { return answer(if (it == Danger.EMERGENCY) lines.emergency else lines.selfHarm) }
+        val danger = dangerIn(text)
+        serious = danger != null
+        danger?.let { return answer(if (it == Danger.EMERGENCY) lines.emergency else lines.selfHarm) }
         parseReminder(text, LocalDateTime.now())?.let { return remember(it) }
         val command = parseCommand(text)
         Log.i(TAG, "command $command" + if (BuildConfig.DEBUG) " from \"$text\"" else "") // your words only in debug builds
@@ -318,6 +329,43 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         face.react(Mood.SURPRISED, 1500)
         face.show(text)
         say(text, keep = false) // your words aren't stored as sound
+    }
+
+    /** Kubo isn't alone, so it waits a while before it starts something by itself. */
+    private fun touched() {
+        aloneSince = SystemClock.uptimeMillis()
+        nextAntic = aloneSince + Random.nextLong(60_000, 120_000)
+    }
+
+    /** Left alone, Kubo does something small every minute or two, and says something every half hour. */
+    private fun keepCompany() {
+        val now = SystemClock.uptimeMillis()
+        if (now - aloneSince >= TALK_FIRST_MS) {
+            touched()
+            if (!canTalkFirst(signals) || audio.isMusicActive) { // maybe in another half hour
+                Log.i(TAG, "doesn't talk first: too early, or something is playing")
+                return
+            }
+            val store = context.getSharedPreferences("stories", Context.MODE_PRIVATE)
+            val next = store.getInt(KEY_NEXT_STARTER, 0)
+            store.edit().putInt(KEY_NEXT_STARTER, next + 1).apply() // every one once before any comes again
+            val all = starters(language)
+            Log.i(TAG, "talks first, line ${next % all.size}")
+            face.imagining = false // a riddle isn't a story
+            say(all[next % all.size], keep = false) // a stored sound would play without its feelings
+        } else if (now >= nextAntic) {
+            nextAntic = now + Random.nextLong(60_000, 120_000)
+            val antic = Antic.entries.filter { it != lastAntic }.random()
+            Log.i(TAG, "plays $antic")
+            face.play(antic)
+            lastAntic = antic
+        }
+    }
+
+    /** Pretends that [ms] have passed since anyone was here. For tests. */
+    internal fun leaveAlone(ms: Long) {
+        aloneSince -= ms
+        nextAntic -= ms
     }
 
     /** Anything that isn't a command. */
@@ -434,6 +482,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         private const val KEY_FOCUS_STARTED = "started_at"
         private const val KEY_FOCUS_LENGTH = "length_ms"
         private const val KEY_NEXT_TALE = "next"
+        private const val KEY_NEXT_STARTER = "next_starter"
+        private const val TALK_FIRST_MS = 30 * 60_000L
         private const val CARD_MS = 60_000L // an unsaved card doesn't stay up all night
         private val CALL_MODES = setOf(
             AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION,

@@ -15,8 +15,10 @@ import app.deskbuddy.Feeling.SURPRISED
 /** A tale ready to tell. [about] finds it by topic in what was heard, as [plain] spells it. */
 class Tale(val about: Regex, vararg val parts: Pair<Feeling, String>) {
     /** For the voice: a pause after each part, and its feeling in front. */
-    val staged = parts.joinToString(PAUSE) { (feeling, text) -> feeling.mark + text }
+    val staged = staged(*parts)
 }
+
+internal fun staged(vararg parts: Pair<Feeling, String>) = parts.joinToString(PAUSE) { (feeling, text) -> feeling.mark + text }
 
 fun tales(language: BuddyLanguage) = if (language == BuddyLanguage.ENGLISH) ENGLISH_TALES else HINDI_TALES
 

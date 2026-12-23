@@ -72,6 +72,20 @@ class LinesTest {
     }
 
     @Test
+    fun startersAreDifferentSpeakableAndInOneLanguage() {
+        val p = Phonemizer(emptyMap())
+        val hindi = starters(BuddyLanguage.HINDI)
+        val english = starters(BuddyLanguage.ENGLISH)
+        assertEquals(hindi, starters(BuddyLanguage.HINGLISH))
+        for (list in listOf(hindi, english)) {
+            assertEquals(21, list.toSet().size)
+            for (line in list) for (part in line.split(PAUSE)) assertTrue(part, Feeling.of(part) != null && p.sentences(Feeling.unmarked(part)).isNotEmpty())
+        }
+        for (line in hindi) assertFalse(line, Regex("[A-Za-z]").containsMatchIn(line))
+        for (line in english) assertFalse(line, line.any { Hindi.isHindi("$it") })
+    }
+
+    @Test
     fun everyLineCanBeSpoken() {
         val p = Phonemizer(emptyMap())
         for (lines in all) for (h in listOf(8, 14, 19, 23)) for (line in lines.usual(h)) {
