@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kubo's eyes and mouth from the launcher icon. Android uses only the shape, not the colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="44"
+    android:viewportHeight="44">
+    <group android:translateX="-32" android:translateY="-34">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M42,40 H44 A6,6 0 0 1 50,46 V54 A6,6 0 0 1 44,60 H42 A6,6 0 0 1 36,54 V46 A6,6 0 0 1 42,40 Z M64,40 H66 A6,6 0 0 1 72,46 V54 A6,6 0 0 1 66,60 H64 A6,6 0 0 1 58,54 V46 A6,6 0 0 1 64,40 Z" />
+        <path
+            android:pathData="M49,70 H59"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="3" />
+    </group>
+</vector>

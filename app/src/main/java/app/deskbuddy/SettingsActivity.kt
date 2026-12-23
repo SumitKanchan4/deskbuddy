@@ -2,6 +2,7 @@ package app.deskbuddy
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlarmManager
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -26,6 +27,8 @@ class SettingsActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var micButton: Button
     private lateinit var wakeBox: CheckBox
+    private lateinit var notifyButton: Button
+    private lateinit var onTimeButton: Button
     private lateinit var reportButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,6 +71,20 @@ class SettingsActivity : Activity() {
                 setOnClickListener { if (isChecked) { isChecked = false; explainWakePhrase() } else setWakePhrase(false) }
             }
             addView(wakeBox)
+            addView(Button(context).apply {
+                text = "Your reminders and notes"
+                setOnClickListener { showKept() }
+            })
+            notifyButton = Button(context).apply {
+                text = "Let $BUDDY_NAME notify you"
+                setOnClickListener { explainNotifications() }
+            }
+            addView(notifyButton)
+            onTimeButton = Button(context).apply {
+                text = "Let reminders be on time"
+                setOnClickListener { explainExactAlarms() }
+            }
+            addView(onTimeButton)
             addView(Button(context).apply {
                 text = "Open screen saver settings"
                 setOnClickListener { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
@@ -132,8 +149,8 @@ class SettingsActivity : Activity() {
                 "DeskBuddy uses the microphone so you can talk to $BUDDY_NAME.\n\n" +
                     "• It opens only when you double-tap $BUDDY_NAME's face, and closes when you stop " +
                     "talking, or after a few seconds of silence. “Suno $BUDDY_NAME” is separate, and off until you turn it on.\n" +
-                    "• Your words are turned into text on this phone, used for that one request, and then forgotten. " +
-                    "Nothing is recorded, saved or sent anywhere.\n" +
+                    "• Your words are turned into text on this phone, used for that one request, and then forgotten, unless you tap Save " +
+                    "on a reminder or note. No sound is recorded, and nothing is sent anywhere.\n" +
                     "• Android shows a green dot whenever the microphone is on."
             )
             .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
@@ -154,6 +171,52 @@ class SettingsActivity : Activity() {
                     "You can turn it off here at any time."
             )
             .setPositiveButton("Turn on") { _, _ -> setWakePhrase(true) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun showKept() {
+        val all = KeptItems.all(this)
+        val language = buddyLanguage(this)
+        val dialog = AlertDialog.Builder(this).setNegativeButton("Close", null)
+        if (all.isEmpty()) dialog.setTitle("Nothing saved").setMessage(
+            "Say “remind me at six to call mom” or “note this, buy milk” to $BUDDY_NAME, and tap Save on the card."
+        ) else dialog.setTitle("Tap one to delete it").setItems(all.map { item ->
+            if (item.at == null) item.text else "${whenText(item.at, language)}\n${item.text}".trim()
+        }.toTypedArray()) { _, i -> confirmDelete(all[i]) }
+        dialog.show()
+    }
+
+    private fun confirmDelete(item: Kept) {
+        AlertDialog.Builder(this)
+            .setTitle(if (item.at == null) "Delete this note?" else "Delete this reminder?")
+            .setMessage(item.text)
+            .setPositiveButton("Delete") { _, _ -> KeptItems.delete(this, item.id); showKept() }
+            .setNegativeButton("Keep", null)
+            .show()
+    }
+
+    /** Android's own page rather than its question, because that one stops coming up after two times no. */
+    private fun explainNotifications() {
+        AlertDialog.Builder(this)
+            .setTitle("Reminders when $BUDDY_NAME isn't on the screen")
+            .setMessage("$BUDDY_NAME says your reminders aloud while it's on the screen. The rest of the time it can only reach you with a " +
+                "notification.\n\nThey are only for reminders you saved, never for anything else. Turn them on in the page that opens next.")
+            .setPositiveButton("Continue") { _, _ ->
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun explainExactAlarms() {
+        AlertDialog.Builder(this)
+            .setTitle("Reminders on time")
+            .setMessage("To save power, Android may hold back a reminder, sometimes by an hour. If you allow " +
+                "“Alarms & reminders” in the page that opens next, yours come on time.")
+            .setPositiveButton("Continue") { _, _ ->
+                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+            }
             .setNegativeButton("Not now", null)
             .show()
     }
@@ -202,6 +265,8 @@ class SettingsActivity : Activity() {
         micButton.visibility = if (allowed) View.GONE else View.VISIBLE
         wakeBox.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
         wakeBox.isChecked = Ears.wakePhraseOn(this)
+        notifyButton.visibility = if (KeptItems.canNotify(this)) View.GONE else View.VISIBLE
+        onTimeButton.visibility = if (getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) View.GONE else View.VISIBLE
         val thinks = Brain.installed(this)
         reportButton.visibility = if (thinks) View.VISIBLE else View.GONE
         status.text = "$BUDDY_NAME lives in two places, and these settings are for both:\n" +
@@ -212,6 +277,8 @@ class SettingsActivity : Activity() {
             "• Tap: a smile\n" +
             "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “start a ten minute timer”, “stop the timer”, “what time is it?” or " +
             "“be quiet”, in English, Hindi or Hinglish" + (if (thinks) ", or just ask something" else "") + "\n" +
+            "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes” or “note this, buy milk”, then tap Save on the " +
+            "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
             "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
             "• Lay it face down: $BUDDY_NAME hushes\n" +

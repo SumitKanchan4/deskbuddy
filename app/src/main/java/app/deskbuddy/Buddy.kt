@@ -1,5 +1,6 @@
 package app.deskbuddy
 
+import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -16,11 +17,15 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlin.random.Random
 
 /**
- * Kubo, wherever it's on the screen: the screen saver ([BuddyDream]) and the app ([MainActivity]) both show its [face].
+ * Kubo, wherever it's on the screen: the screen saver ([BuddyDream]) and the app ([MainActivity]) both show its [view].
  * Between [start] and [stop] it greets you in its own voice (Kokoro, or Android's voice as a fallback), reacts to the
  * phone's state and motion, runs the focus timer, and answers you after a double-tap or "Suno Kubo".
  * Only listening needs a permission: battery, Do Not Disturb, call state and the accelerometer are open to apps.
@@ -48,6 +53,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var lastShake: String? = null
     private var language = BuddyLanguage.HINGLISH
     private var lines = Lines.HINGLISH
+    private var opening: String? = null // the first thing to say
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -63,14 +69,15 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private val tick = object : Runnable {
         override fun run() {
             refreshFocus(announce = true)
+            remindIfDue()
             waitForWakePhrase()
             // In the app the screen may go dark when you leave Kubo alone, but not in the middle of something.
-            face.keepScreenOn = listening || face.thinking || voice?.busy() == true || signals.focus != FocusPhase.IDLE
+            face.keepScreenOn = listening || face.thinking || voice?.busy() == true || signals.focus != FocusPhase.IDLE || card.visibility == View.VISIBLE
             handler.postDelayed(this, 1000)
         }
     }
 
-    val face = FaceView(context).apply {
+    private val face = FaceView(context).apply {
         onFocusToggle = ::toggleFocus
         onTalk = ::toggleTalk
         hearingLevel = { ears?.level ?: 0f }
@@ -78,10 +85,21 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         voiceMood = { voice?.mood() }
     }
 
-    /** Kubo says hello only if [hello] is true: not every time you come back from the settings. */
+    private val card = CardView(context)
+    private val hideCard = Runnable { card.visibility = View.GONE }
+
+    /** The face, and the card in front of it when there's something to save. */
+    val view = FrameLayout(context).apply {
+        addView(face)
+        addView(card)
+    }
+
+    /** Kubo says hello only if [hello] is true: not every time you come back from the settings. [firstWords] go before that. */
     fun start(hello: Boolean) {
         if (started) return
         started = true
+        onScreen = this
+        KeptItems.catchUp(context) // sets the alarm again if Android dropped it
 
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
             addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
@@ -105,13 +123,21 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
 
         // Kokoro queues the greeting until it has loaded (a repeated greeting plays from cache at once);
         // Android's voice greets once its engine is ready.
+        val news = firstWords
+        firstWords = null
+        // No hello in the middle of a focus session.
+        opening = news ?: if (hello && lastPhase != FocusPhase.FOCUS) lines.greeting(LocalTime.now().hour) else null
+        if (news != null) {
+            face.react(Mood.HAPPY, 1500)
+            face.post { face.show(news) } // once the face has its size
+        }
         if (KokoroVoice.installed(context)) {
             voice = KokoroVoice(context, onFailed = ::useSystemVoice)
-            if (hello) greet()
+            greet()
             voice?.prepare(lines.usual(LocalTime.now().hour))
         } else {
             Log.i(TAG, "Kokoro voice not installed, using Android's voice")
-            voice = SystemVoice(context, language) { if (hello) greet() }
+            voice = SystemVoice(context, language, ::greet)
         }
 
         // Loads the speech models now, so the first double-tap doesn't wait for them.
@@ -124,7 +150,10 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     fun stop() {
         if (!started) return
         started = false
+        if (onScreen === this) onScreen = null
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(hideCard)
+        hideCard.run()
         sensors.unregisterListener(this)
         audio.removeOnModeChangedListener(modeListener)
         context.unregisterReceiver(receiver)
@@ -224,10 +253,11 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         ears?.stop()
     }
 
-    private fun onHeard(text: String?) {
+    internal fun onHeard(text: String?) {
         if (text == null) return answer(lines.cannotHear)
         if (text.isEmpty()) return face.react(Mood.HAPPY, 1500) // nobody spoke: just smile
         dangerIn(text)?.let { return answer(if (it == Danger.EMERGENCY) lines.emergency else lines.selfHarm) }
+        parseReminder(text, LocalDateTime.now())?.let { return remember(it) }
         val command = parseCommand(text)
         Log.i(TAG, "command $command" + if (BuildConfig.DEBUG) " from \"$text\"" else "") // your words only in debug builds
         when (command) {
@@ -241,6 +271,53 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             }
             null -> chat(text)
         }
+    }
+
+    /** Shows what was asked for on a card, which only a tap can save, or asks for what's missing. */
+    private fun remember(asked: Asked) = when (asked) {
+        Asked.NoTime -> answer(lines.whatTime)
+        Asked.NoText -> answer(lines.whatNote)
+        Asked.Look -> answer(lines.inSettings)
+        is Asked.Keep -> {
+            Log.i(TAG, "card shown")
+            val dp = context.resources.displayMetrics.density
+            val beside = view.width > view.height // under the face, or next to it in landscape
+            card.layoutParams = FrameLayout.LayoutParams((300 * dp).toInt(), FrameLayout.LayoutParams.WRAP_CONTENT,
+                if (beside) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                .apply { bottomMargin = if (beside) 0 else (32 * dp).toInt(); marginEnd = if (beside) (16 * dp).toInt() else 0 }
+            card.show(asked.proposal, language) { save(asked.proposal) }
+            handler.removeCallbacks(hideCard)
+            handler.postDelayed(hideCard, CARD_MS)
+            answer(lines.checkCard)
+        }
+    }
+
+    private fun save(proposal: Proposal) {
+        val door = ActionDoor.of(context)
+        door.tapped(proposal)
+        val saved = door.open()
+        Log.i(TAG, if (saved != null) "saved" else "locked, asking to unlock")
+        if (saved == null) {
+            context.startActivity(Intent(context, UnlockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        face.react(Mood.HAPPY, 1500)
+        answer(lines.kept(saved, KeptItems.canNotify(context)))
+    }
+
+    /** Says and shows every reminder whose time has come, and leaves a notification in case nobody was near. */
+    private fun remindIfDue() {
+        val due = KeptItems.due(context)
+        if (due.isEmpty()) return
+        for (reminder in due) {
+            KeptItems.notify(context, reminder, silent = canSpeak(signals))
+            KeptItems.delete(context, reminder.id)
+        }
+        stopThinking() // its answer would cut the reminder off
+        val text = due.joinToString(PAUSE) { lines.reminder(it.text) }
+        face.react(Mood.SURPRISED, 1500)
+        face.show(text)
+        say(text, keep = false) // your words aren't stored as sound
     }
 
     /** Anything that isn't a command. */
@@ -271,9 +348,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         brain?.stop()
     }
 
-    // No hello in the middle of a focus session.
     private fun greet() {
-        if (signals.focus != FocusPhase.FOCUS) say(lines.greeting(LocalTime.now().hour))
+        opening?.let(::say)
     }
 
     private fun useSystemVoice() {
@@ -345,12 +421,21 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         return if (level >= 0 && scale > 0) level * 100 / scale else 100
     }
 
-    private companion object {
-        const val TAG = "DeskBuddy"
-        const val KEY_FOCUS_STARTED = "started_at"
-        const val KEY_FOCUS_LENGTH = "length_ms"
-        const val KEY_NEXT_TALE = "next"
-        val CALL_MODES = setOf(
+    companion object {
+        /** The Kubo you can see now, if any: it says reminders itself. */
+        @SuppressLint("StaticFieldLeak") // only from start to stop
+        var onScreen: Buddy? = null
+            private set
+
+        /** Said and shown instead of hello when Kubo next appears. */
+        var firstWords: String? = null
+
+        private const val TAG = "DeskBuddy"
+        private const val KEY_FOCUS_STARTED = "started_at"
+        private const val KEY_FOCUS_LENGTH = "length_ms"
+        private const val KEY_NEXT_TALE = "next"
+        private const val CARD_MS = 60_000L // an unsaved card doesn't stay up all night
+        private val CALL_MODES = setOf(
             AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION,
             AudioManager.MODE_CALL_SCREENING, AudioManager.MODE_CALL_REDIRECT, AudioManager.MODE_COMMUNICATION_REDIRECT,
         )

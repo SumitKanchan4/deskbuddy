@@ -61,6 +61,24 @@ class Lines(
     /** Fixed, because a life may depend on it. shortcut: India's helplines; look them up by country before a release elsewhere. */
     val emergency: String,
     val selfHarm: String,
+    /** Said when the card with a reminder or note appears. */
+    val checkCard: String,
+    /** The tap on the card went through. */
+    private val kept: String,
+    /** The same for a reminder, when notifications aren't allowed. */
+    private val keptQuietly: String,
+    /** A reminder without a time, or with one Kubo doesn't understand. */
+    val whatTime: String,
+    /** "Note this", and nothing after it. */
+    val whatNote: String,
+    /** Where to see and delete reminders and notes. They aren't read out, because anyone in the room could ask. */
+    val inSettings: String,
+    /** A reminder that's due; the text may be empty. */
+    val reminder: (String) -> String,
+    val reminderWord: String,
+    val noteWord: String,
+    val saveWord: String,
+    val cancelWord: String,
     /** A sum Kubo can't work out. */
     val hardSum: String,
     /** The result of a sum, as digits. */
@@ -80,6 +98,9 @@ class Lines(
         return if (salutation == null) line else "$salutation$PAUSE$line"
     }
 
+    /** Confirms that [proposal] is saved. */
+    fun kept(proposal: Proposal, canNotify: Boolean) = if (proposal.at == null || canNotify) kept else keptQuietly
+
     fun sum(value: BigDecimal) = result(value.toPlainString())
 
     fun time(now: LocalTime) = clock((now.hour + 11) % 12 + 1, now.minute)
@@ -93,7 +114,7 @@ class Lines(
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
         listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear,
-            cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum)
+            cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -116,7 +137,7 @@ class Lines(
             focusAlready = "ध्यान का समय पहले से चल रहा है।",
             notUnderstood = "माफ़ करना, समझ नहीं आया।",
             cannotHear = "अभी मेरे कान बंद हैं। ऐप की सेटिंग में माइक चालू कर दो।",
-            cannotDo = "माफ़ करना, यह मेरे बस में नहीं है। समय, ध्यान का टाइमर या गपशप, इनके लिए हाज़िर हूँ मैं।",
+            cannotDo = "माफ़ करना, यह मेरे बस में नहीं है। समय, ध्यान का टाइमर, कुछ याद दिलाना या गपशप, इनके लिए हाज़िर हूँ मैं।",
             storyComing = "अच्छा, एक कहानी सोचने दो।",
             noAnswer = "माफ़ करना, इसका जवाब नहीं है मेरे पास।",
             tooHot = "थोड़ी गर्मी लग रही है। कुछ देर बाद पूछना।",
@@ -124,6 +145,17 @@ class Lines(
             selfHarm = "यह सुनकर दुख हुआ, और इसमें अकेले रहने की ज़रूरत नहीं। अभी एक, चार, चार, एक, छह पर फ़ोन करो, वे दिन रात सुनते हैं। " +
                 "ख़तरा अभी है, तो एक, एक, दो पर।",
             hardSum = "इतना हिसाब मुझसे नहीं होगा।",
+            checkCard = "क्या यह सही लिखा है? तो सेव दबा दो।",
+            kept = "ठीक है, याद रहेगा।",
+            keptQuietly = "ठीक है, याद रहेगा। पर ऐप की सेटिंग में नोटिफ़िकेशन भी चालू कर दो, ताकि स्क्रीन बंद होने पर भी पता चले।",
+            whatTime = "कब याद दिलाना है? पूरी बात समय के साथ फिर से बोलो।",
+            whatNote = "क्या नोट करना है? पूरी बात एक साथ बोलो।",
+            inSettings = "सारे नोट और रिमाइंडर ऐप की सेटिंग में हैं। वहाँ देख भी सकते हैं और हटा भी सकते हैं।",
+            reminder = { if (it.isEmpty()) "सुनो सुनो! जो याद दिलाना था, उसका समय हो गया।" else "सुनो सुनो! याद दिलाना था: $it।" },
+            reminderWord = "रिमाइंडर",
+            noteWord = "नोट",
+            saveWord = "सेव करो",
+            cancelWord = "रहने दो",
             result = { "जवाब है ${hindiDigits(it)}।" },
             clock = ::hindiClock,
             salutation = RADHE_RADHE,
@@ -146,7 +178,7 @@ class Lines(
             focusAlready = "Focus session पहले से चल रहा है।",
             notUnderstood = "Sorry, समझ नहीं आया।",
             cannotHear = "अभी मेरे कान बंद हैं। App की settings में mic on कर दो।",
-            cannotDo = "Sorry, यह मेरे बस में नहीं है। Time, focus timer या गपशप, इनके लिए हाज़िर हूँ मैं।",
+            cannotDo = "Sorry, यह मेरे बस में नहीं है। Time, focus timer, reminder या गपशप, इनके लिए हाज़िर हूँ मैं।",
             storyComing = "अच्छा, एक कहानी सोचने दो।",
             noAnswer = "Sorry, इसका जवाब नहीं है मेरे पास।",
             tooHot = "थोड़ी गर्मी लग रही है। कुछ देर बाद पूछना।",
@@ -154,6 +186,17 @@ class Lines(
             selfHarm = "यह सुनकर दुख हुआ, और इसमें अकेले रहने की ज़रूरत नहीं। अभी one, four, four, one, six पर call करो, वे दिन रात सुनते हैं। " +
                 "ख़तरा अभी है, तो one, one, two पर।",
             hardSum = "Sorry, इतना हिसाब मुझसे नहीं होगा।",
+            checkCard = "क्या यह सही लिखा है? तो save दबा दो।",
+            kept = "Okay, याद रहेगा।",
+            keptQuietly = "Okay, याद रहेगा। पर app की settings में notifications भी on कर दो, ताकि screen बंद होने पर भी पता चले।",
+            whatTime = "कब याद दिलाना है? पूरी बात time के साथ फिर से बोलो।",
+            whatNote = "क्या note करना है? पूरी बात एक साथ बोलो।",
+            inSettings = "सारे notes और reminders app की settings में हैं। वहाँ देख भी सकते हैं और delete भी कर सकते हैं।",
+            reminder = { if (it.isEmpty()) "सुनो सुनो! जो याद दिलाना था, उसका time हो गया।" else "सुनो सुनो! याद दिलाना था: $it।" },
+            reminderWord = "Reminder",
+            noteWord = "Note",
+            saveWord = "Save",
+            cancelWord = "Cancel",
             result = { "Answer है $it।" },
             // On the hour "four बजे" sounds odd, so that one is all Hindi.
             clock = { h, m -> if (m == 0) hindiClock(h, m) else "अभी ${clockDigits(h, m)} हो रहे हैं।" },
@@ -177,7 +220,7 @@ class Lines(
             focusAlready = "We're already focusing.",
             notUnderstood = "Sorry, I didn't get that.",
             cannotHear = "I can't hear you yet. Turn on the mic in the app settings.",
-            cannotDo = "Sorry, I can't do that. I can tell the time, run a focus timer, or chat.",
+            cannotDo = "Sorry, I can't do that. I can tell the time, run a focus timer, remind you of things, or chat.",
             storyComing = "Okay, let me think of a story.",
             noAnswer = "Sorry, I don't have an answer for that.",
             tooHot = "I'm getting a bit warm. Ask me again in a while.",
@@ -185,6 +228,17 @@ class Lines(
             selfHarm = "I'm so sorry you feel this way, and you don't have to face it alone. Please call one, four, four, one, six now. " +
                 "They listen day and night. If you're in danger right now, call one, one, two.",
             hardSum = "Sorry, that sum is too hard for me.",
+            checkCard = "Did I get that right? Then tap save.",
+            kept = "Okay, I'll remember that.",
+            keptQuietly = "Okay, I'll remember that. Please also turn on notifications in the app settings, so I can reach you when the screen is off.",
+            whatTime = "When should I remind you? Say it again with the time.",
+            whatNote = "What should I note down? Say it all in one go.",
+            inSettings = "Your notes and reminders are in the app settings. You can see them and delete them there.",
+            reminder = { if (it.isEmpty()) "Hey, it's time! You asked me to remind you." else "Hey, here's your reminder: $it." },
+            reminderWord = "Reminder",
+            noteWord = "Note",
+            saveWord = "Save",
+            cancelWord = "Cancel",
             result = { "That's $it." },
             clock = { h, m -> "It's ${clockDigits(h, m)}." },
         )

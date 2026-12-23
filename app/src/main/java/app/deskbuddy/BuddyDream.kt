@@ -12,7 +12,7 @@ class BuddyDream : DreamService() {
         isInteractive = true // touches go to Kubo instead of ending the dream
         isFullscreen = true
         buddy = Buddy(this) { faceDown -> isScreenBright = !faceDown }
-        setContentView(buddy.face)
+        setContentView(buddy.view)
     }
 
     override fun onDreamingStarted() {
