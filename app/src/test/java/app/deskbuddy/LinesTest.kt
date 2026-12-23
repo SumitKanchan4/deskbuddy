@@ -54,10 +54,10 @@ class LinesTest {
     @Test
     fun saysHowLongTheFocusIs() {
         fun at(m: Int) = all.map { it.focusStart(m) }
-        assertEquals(listOf("चलो, दस मिनट ध्यान लगाते हैं।", "चलो, 10 minutes focus करते हैं।", "Let's focus for 10 minutes."), at(10))
+        assertEquals(listOf("चलिए, दस मिनट ध्यान लगाते हैं।", "चलिए, 10 minutes focus करते हैं।", "Let's focus for 10 minutes."), at(10))
         assertEquals("Let's focus for 1 minute.", Lines.ENGLISH.focusStart(1))
-        assertEquals("चलो, एक घंटा तीस मिनट ध्यान लगाते हैं।", Lines.HINDI.focusStart(90))
-        assertEquals("चलो, दो घंटे ध्यान लगाते हैं।", Lines.HINDI.focusStart(120))
+        assertEquals("चलिए, एक घंटा तीस मिनट ध्यान लगाते हैं।", Lines.HINDI.focusStart(90))
+        assertEquals("चलिए, दो घंटे ध्यान लगाते हैं।", Lines.HINDI.focusStart(120))
     }
 
     @Test
@@ -83,6 +83,21 @@ class LinesTest {
         }
         for (line in hindi) assertFalse(line, Regex("[A-Za-z]").containsMatchIn(line))
         for (line in english) assertFalse(line, line.any { Hindi.isHindi("$it") })
+    }
+
+    @Test
+    fun alwaysSaysAapToYou() {
+        val informal = Regex("(?<![\\p{L}\\p{M}])(तुम|तुम्ह\\S*|तू|तुझ\\S*|तेर[ाीे]|चलो|लो|करो|बोलो|सुनो|सोचो|देखो|बुलाओ|लगाओ|डालो|पियो|" +
+            "(कर|दबा|रहने|सोचने|पकने|आराम) दो|माफ़ करना|बताना|पूछना|\\S+ोगे)(?![\\p{L}\\p{M}])")
+        assertTrue(informal.containsMatchIn("चलो, पानी पी लो।") && informal.containsMatchIn("माफ़ करना") && !informal.containsMatchIn("एक, दो, तीन! सुनिए, आप लोग"))
+        val said = listOf(Lines.HINDI, Lines.HINGLISH).flatMap { l ->
+            (0..23).flatMap(l::usual) + l.reminder("") + l.reminder("दवाई") + l.saveWord + l.cancelWord + l.focusStart(90)
+        } + starters(BuddyLanguage.HINDI) + tales(BuddyLanguage.HINDI).map { it.parts.last().second } +
+            listOf(BuddyLanguage.HINDI, BuddyLanguage.HINGLISH).flatMap { examples(it).map { (_, answer) -> answer } }
+        for (line in said) { // people in jokes may still say "tum" to each other
+            val toYou = line.replace(Regex("\"[^\"]*\""), "")
+            assertFalse("${informal.find(toYou)?.value} in $line", informal.containsMatchIn(toYou))
+        }
     }
 
     @Test
