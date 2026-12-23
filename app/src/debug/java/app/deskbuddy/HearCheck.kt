@@ -7,9 +7,13 @@ import android.content.Intent
 /**
  * Lets Kubo "hear" a line without anyone speaking, while it's on the screen. Debug builds only, and only over adb.
  * adb shell am broadcast -n app.deskbuddy/.HearCheck --es text "'दो मिनट में चाय की याद दिलाना'"
+ * Or lets that many minutes pass without anyone there: --ei alone 30
  */
 class HearCheck : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        resultData = if (Buddy.onScreen?.onHeard(intent.getStringExtra("text")) == null) "Kubo isn't on the screen" else "heard"
+        val buddy = Buddy.onScreen
+        val alone = intent.getIntExtra("alone", 0)
+        if (alone > 0) buddy?.leaveAlone(alone * 60_000L) else buddy?.onHeard(intent.getStringExtra("text"))
+        resultData = if (buddy == null) "Kubo isn't on the screen" else "done"
     }
 }

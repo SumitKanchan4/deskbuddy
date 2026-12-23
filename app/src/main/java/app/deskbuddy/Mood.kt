@@ -5,6 +5,9 @@ import java.util.Locale
 /** Everything Kubo's face can show. */
 enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED, LISTENING, THINKING, SAD, SCARED, ANGRY }
 
+/** The small silent things Kubo does by itself when it's left alone, and how long each takes. */
+enum class Antic(val ms: Long) { LOOK_AROUND(4000), FUNNY_FACE(3500), YAWN(3500), PEEK(5500) }
+
 private const val FIRST_MARK = '\uE000'
 
 /**
@@ -47,7 +50,6 @@ data class Signals(
 )
 
 const val LOW_BATTERY_PCT = 20
-const val IDLE_SLEEP_MS = 10 * 60 * 1000L
 
 fun isMorning(hour: Int) = hour in 5..11
 fun isNight(hour: Int) = hour >= 22 || hour < 5
@@ -56,19 +58,24 @@ fun isNight(hour: Int) = hour >= 22 || hour < 5
  * Kubo's resting mood, before any touch reaction. Earlier rules win:
  * calls and face down hush Kubo, focus comes next, then tiredness, then Do Not Disturb or being told to hush, then the time of day.
  */
-fun baseMood(s: Signals, idleMs: Long): Mood = when {
+fun baseMood(s: Signals): Mood = when {
     s.inCall || s.faceDown -> Mood.QUIET
     s.focus == FocusPhase.FOCUS -> Mood.FOCUSED
     s.focus == FocusPhase.BREAK -> Mood.CHEERFUL
     isNight(s.hour) || s.batteryPct <= LOW_BATTERY_PCT -> Mood.SLEEPY
     s.dnd || s.hushed -> Mood.QUIET
-    idleMs >= IDLE_SLEEP_MS -> Mood.SLEEPY
     isMorning(s.hour) -> Mood.CHEERFUL
     else -> Mood.NEUTRAL
 }
 
 /** Kubo never talks over a call, during Do Not Disturb, while face down, or after being told to hush. */
 fun canSpeak(s: Signals) = !s.inCall && !s.dnd && !s.faceDown && !s.hushed
+
+/** Left alone, Kubo keeps itself busy, but not while it's tired or has to stay quiet, or while you focus. */
+fun canPlay(s: Signals) = canSpeak(s) && s.focus == FocusPhase.IDLE && baseMood(s) != Mood.SLEEPY
+
+/** Kubo speaks first only from 8, later than it wakes up: the phone may be charging beside someone still asleep. */
+fun canTalkFirst(s: Signals) = canPlay(s) && s.hour >= 8
 
 /** The mic stays shut during calls and while the phone lies face down. */
 fun canListen(s: Signals) = !s.inCall && !s.faceDown

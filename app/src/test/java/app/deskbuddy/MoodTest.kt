@@ -10,41 +10,39 @@ class MoodTest {
 
     @Test
     fun timeOfDay() {
-        assertEquals(Mood.CHEERFUL, baseMood(Signals(hour = 5), 0))
-        assertEquals(Mood.CHEERFUL, baseMood(Signals(hour = 11), 0))
-        assertEquals(Mood.NEUTRAL, baseMood(Signals(hour = 12), 0))
-        assertEquals(Mood.NEUTRAL, baseMood(Signals(hour = 21), 0))
-        assertEquals(Mood.SLEEPY, baseMood(Signals(hour = 22), 0))
-        assertEquals(Mood.SLEEPY, baseMood(Signals(hour = 4), 0))
+        assertEquals(Mood.CHEERFUL, baseMood(Signals(hour = 5)))
+        assertEquals(Mood.CHEERFUL, baseMood(Signals(hour = 11)))
+        assertEquals(Mood.NEUTRAL, baseMood(Signals(hour = 12)))
+        assertEquals(Mood.NEUTRAL, baseMood(Signals(hour = 21)))
+        assertEquals(Mood.SLEEPY, baseMood(Signals(hour = 22)))
+        assertEquals(Mood.SLEEPY, baseMood(Signals(hour = 4)))
     }
 
     @Test
-    fun lowBatteryAndIdleMakeSleepy() {
-        assertEquals(Mood.SLEEPY, baseMood(afternoon.copy(batteryPct = LOW_BATTERY_PCT), 0))
-        assertEquals(Mood.NEUTRAL, baseMood(afternoon.copy(batteryPct = LOW_BATTERY_PCT + 1), 0))
-        assertEquals(Mood.NEUTRAL, baseMood(afternoon, IDLE_SLEEP_MS - 1))
-        assertEquals(Mood.SLEEPY, baseMood(afternoon, IDLE_SLEEP_MS))
+    fun lowBatteryMakesSleepy() {
+        assertEquals(Mood.SLEEPY, baseMood(afternoon.copy(batteryPct = LOW_BATTERY_PCT)))
+        assertEquals(Mood.NEUTRAL, baseMood(afternoon.copy(batteryPct = LOW_BATTERY_PCT + 1)))
     }
 
     @Test
     fun callsAndFaceDownWinOverEverything() {
         val busy = Signals(hour = 23, batteryPct = 5, dnd = true, focus = FocusPhase.FOCUS)
-        assertEquals(Mood.QUIET, baseMood(busy.copy(inCall = true), IDLE_SLEEP_MS))
-        assertEquals(Mood.QUIET, baseMood(busy.copy(faceDown = true), IDLE_SLEEP_MS))
+        assertEquals(Mood.QUIET, baseMood(busy.copy(inCall = true)))
+        assertEquals(Mood.QUIET, baseMood(busy.copy(faceDown = true)))
     }
 
     @Test
-    fun focusWinsOverTirednessAndIdle() {
+    fun focusWinsOverTiredness() {
         val night = Signals(hour = 23, batteryPct = 5, dnd = true)
-        assertEquals(Mood.FOCUSED, baseMood(night.copy(focus = FocusPhase.FOCUS), IDLE_SLEEP_MS))
-        assertEquals(Mood.CHEERFUL, baseMood(night.copy(focus = FocusPhase.BREAK), IDLE_SLEEP_MS))
+        assertEquals(Mood.FOCUSED, baseMood(night.copy(focus = FocusPhase.FOCUS)))
+        assertEquals(Mood.CHEERFUL, baseMood(night.copy(focus = FocusPhase.BREAK)))
     }
 
     @Test
     fun doNotDisturbIsQuietByDayButSleepyAtNight() {
-        assertEquals(Mood.QUIET, baseMood(afternoon.copy(dnd = true), IDLE_SLEEP_MS))
-        assertEquals(Mood.QUIET, baseMood(Signals(hour = 8, dnd = true), 0))
-        assertEquals(Mood.SLEEPY, baseMood(Signals(hour = 23, dnd = true), 0))
+        assertEquals(Mood.QUIET, baseMood(afternoon.copy(dnd = true)))
+        assertEquals(Mood.QUIET, baseMood(Signals(hour = 8, dnd = true)))
+        assertEquals(Mood.SLEEPY, baseMood(Signals(hour = 23, dnd = true)))
     }
 
     @Test
@@ -58,9 +56,20 @@ class MoodTest {
     }
 
     @Test
+    fun startsSomethingItselfOnlyWhenItSuits() {
+        val quiet = listOf(
+            afternoon.copy(inCall = true), afternoon.copy(dnd = true), afternoon.copy(faceDown = true), afternoon.copy(hushed = true),
+            afternoon.copy(focus = FocusPhase.FOCUS), afternoon.copy(focus = FocusPhase.BREAK), afternoon.copy(batteryPct = LOW_BATTERY_PCT),
+        )
+        for (s in quiet) assertFalse("$s", canPlay(s) || canTalkFirst(s))
+        assertEquals((5..21).toList(), (0..23).filter { canPlay(Signals(hour = it)) })
+        assertEquals((8..21).toList(), (0..23).filter { canTalkFirst(Signals(hour = it)) }) // no jokes at dawn
+    }
+
+    @Test
     fun hushedLooksQuietAndStillListens() {
-        assertEquals(Mood.QUIET, baseMood(afternoon.copy(hushed = true), 0))
-        assertEquals(Mood.FOCUSED, baseMood(afternoon.copy(hushed = true, focus = FocusPhase.FOCUS), 0))
+        assertEquals(Mood.QUIET, baseMood(afternoon.copy(hushed = true)))
+        assertEquals(Mood.FOCUSED, baseMood(afternoon.copy(hushed = true, focus = FocusPhase.FOCUS)))
         assertTrue(canListen(afternoon.copy(hushed = true, dnd = true)))
         assertFalse(canListen(afternoon.copy(inCall = true)))
         assertFalse(canListen(afternoon.copy(faceDown = true)))

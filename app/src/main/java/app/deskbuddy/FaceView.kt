@@ -53,6 +53,9 @@ class FaceView(context: Context) : View(context) {
     /** Two-finger tap, or TalkBack's custom action. */
     var onFocusToggle: (() -> Unit)? = null
 
+    /** Any touch on the face. */
+    var onTouched: (() -> Unit)? = null
+
     /** How loud Kubo's voice is right now; read every frame to move the mouth. */
     var voiceLevel: () -> Float = { 0f }
 
@@ -71,6 +74,7 @@ class FaceView(context: Context) : View(context) {
     }
     private val zPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
     private val talkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
+    private val tonguePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF7A9A.toInt() }
     private var talk = 0f
     private var hearing = 0f
     private var tilt = 0f
@@ -88,8 +92,13 @@ class FaceView(context: Context) : View(context) {
     private var mood = Mood.NEUTRAL
     private var reaction: Mood? = null
     private var reactionUntil = 0L
-    private var lastTouch = SystemClock.uptimeMillis()
     private var touching = false
+    private var antic: Antic? = null
+    private var anticStart = 0L
+    private var anticPart = 0f // how much of it is over, 0 to 1
+    private var firstSide = 1f // where the antic goes first
+    private var skew = 0f // -1 to 1: one eye big, the other small
+    private var slide = 0f // how far the face has left the middle, in pixels
     private var twoFingerStart = -1L
     private var lookX = 0f
     private var lookY = 0f
@@ -128,6 +137,13 @@ class FaceView(context: Context) : View(context) {
         reactionUntil = SystemClock.uptimeMillis() + ms
     }
 
+    /** Does [a] once. Anything else the face has to show ends it. */
+    fun play(a: Antic) {
+        antic = a
+        anticStart = SystemClock.uptimeMillis()
+        firstSide = if (Random.nextBoolean()) 1f else -1f
+    }
+
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean = performClick()
@@ -141,13 +157,13 @@ class FaceView(context: Context) : View(context) {
     // Tap and TalkBack's double-tap both land here.
     override fun performClick(): Boolean {
         super.performClick()
-        lastTouch = SystemClock.uptimeMillis()
+        onTouched?.invoke()
         react(Mood.HAPPY, 1500)
         return true
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        lastTouch = SystemClock.uptimeMillis()
+        onTouched?.invoke()
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (mood == Mood.SLEEPY) react(Mood.SURPRISED, 800)
@@ -233,7 +249,11 @@ class FaceView(context: Context) : View(context) {
         val r = reaction
         mood = if (listening) Mood.LISTENING else if (thinking) Mood.THINKING else if (r != null && now < reactionUntil) r else {
             reaction = null
-            voiceMood() ?: baseMood(signals, now - lastTouch)
+            voiceMood() ?: baseMood(signals)
+        }
+        antic?.let {
+            anticPart = (now - anticStart) / it.ms.toFloat()
+            if (anticPart >= 1f || touching || talk > 0.04f || mood != Mood.NEUTRAL && mood != Mood.CHEERFUL) antic = null
         }
 
         if (mood == Mood.LISTENING) {
@@ -242,6 +262,9 @@ class FaceView(context: Context) : View(context) {
         } else if (mood == Mood.THINKING) {
             targetX = 0.5f // eyes up and away
             targetY = if (imagining && width > height) -0.4f else -0.9f // on the bubble, which is beside the face in landscape
+        } else if (antic != null) {
+            targetX = if (antic != Antic.LOOK_AROUND || anticPart > 0.8f) 0f else if (anticPart < 0.4f) 2f * firstSide else -2f * firstSide
+            targetY = if (antic == Antic.YAWN) -0.8f else 0f
         } else if (!touching && now > nextGlance) {
             nextGlance = now + Random.nextLong(2500, 7000)
             if (mood == Mood.FOCUSED) {
@@ -257,7 +280,7 @@ class FaceView(context: Context) : View(context) {
         val k = 1f - exp(-dt * 8f)
         lookX += (targetX - lookX) * k
         lookY += (targetY - lookY) * k
-        val wantOpen = when (mood) {
+        val wantOpen = if (antic == Antic.YAWN && anticPart in 0.15f..0.8f) 0.12f else when (mood) {
             Mood.SLEEPY -> 0.2f
             Mood.SURPRISED -> 1.2f
             Mood.QUIET -> 0.55f
@@ -269,7 +292,16 @@ class FaceView(context: Context) : View(context) {
             else -> 1f
         }
         open += (wantOpen - open) * k
-        tilt += ((if (mood == Mood.LISTENING) 7f else 0f) - tilt) * k
+        val wantSkew = if (antic != Antic.FUNNY_FACE) 0f else if (anticPart < 0.5f) firstSide else -firstSide
+        skew += (wantSkew - skew) * k
+        tilt += ((if (mood == Mood.LISTENING) 7f else 10f * wantSkew) - tilt) * k
+        val s = min(width, height)
+        val wantSlide = firstSide * when {
+            antic != Antic.PEEK || anticPart > 0.8f -> 0f
+            anticPart < 0.35f -> width / 2f + s * 0.55f // gone
+            else -> width / 2f + s * 0.08f // one eye looks in from the edge
+        }
+        slide += (wantSlide - slide) * (1f - exp(-dt * 6f))
         hearing += ((hearingLevel() * 12f).coerceIn(0f, 1f) - hearing) * k
         // Mouth opening follows the voice: opens fast, closes a little slower, like a real mouth.
         val wantTalk = (voiceLevel() * 7f).coerceIn(0f, 1f)
@@ -301,14 +333,14 @@ class FaceView(context: Context) : View(context) {
         val s = min(width, height).toFloat()
         val t = (now - born) / 1000f // seconds since Kubo appeared; small, so float stays precise
         // Slow drift (periods of about 2-3 minutes) so the OLED doesn't burn in.
-        var cx = width / 2f + sin(t / 23f) * s * 0.04f + lookX * s * 0.06f
+        var cx = width / 2f + sin(t / 23f) * s * 0.04f + lookX * s * 0.06f + slide
         var cy = height / 2f + sin(t / 31f) * s * 0.03f + lookY * s * 0.04f
         if (mood == Mood.CHEERFUL) cy += sin(t * 2.2f) * s * 0.012f // a gentle bounce
         if (mood == Mood.DIZZY) cx += sin(t * 9f) * s * 0.015f // a wobble
         if (mood == Mood.SCARED) cx += sin(t * 45f) * s * 0.006f // a shiver
 
         val ew = s * 0.2f * (if (mood == Mood.SURPRISED) 1.1f else 1f)
-        val eh = max(s * 0.28f * open * blinkFactor(now), s * 0.02f)
+        val lids = blinkFactor(now)
         val pulse = if (mood == Mood.FOCUSED) sin(t * 0.8f) else sin(t * 1.6f)
         glowPaint.alpha = ((205 + 50 * pulse) * dim).toInt()
         val eyeAlpha = (255 * dim).toInt()
@@ -321,6 +353,7 @@ class FaceView(context: Context) : View(context) {
         for (side in floatArrayOf(-1f, 1f)) {
             val ex = cx + side * s * 0.22f
             val ey = cy - s * 0.06f
+            val eh = max(s * 0.28f * open * lids * (1f + side * skew * 0.45f), s * 0.02f)
             c.save()
             c.translate(ex, ey)
             c.scale(1f + 0.35f * hearing, 1f + 0.35f * hearing) // the glow grows with your voice
@@ -370,6 +403,15 @@ class FaceView(context: Context) : View(context) {
             talkPaint.alpha = (170 * dim).toInt()
             rect.set(cx - w / 2, my - h / 2, cx + w / 2, my + h / 2)
             c.drawRoundRect(rect, min(w, h) / 2, min(w, h) / 2, talkPaint)
+        } else if (antic == Antic.YAWN) {
+            val gape = sin(PI.toFloat() * anticPart) // slowly wide open and shut again
+            talkPaint.alpha = 170
+            rect.set(cx - s * (0.025f + 0.02f * gape), my - s * (0.01f + 0.05f * gape), cx + s * (0.025f + 0.02f * gape), my + s * (0.01f + 0.08f * gape))
+            c.drawOval(rect, talkPaint)
+        } else if (antic == Antic.FUNNY_FACE) { // sticks its tongue out
+            rect.set(cx - s * 0.03f, my - s * 0.02f, cx + s * 0.03f, my + s * 0.07f)
+            c.drawRoundRect(rect, s * 0.03f, s * 0.03f, tonguePaint)
+            c.drawLine(cx - s * 0.07f, my, cx + s * 0.07f, my, mouthPaint)
         } else when (mood) {
             Mood.HAPPY -> {
                 rect.set(cx - s * 0.07f, my - s * 0.07f, cx + s * 0.07f, my + s * 0.03f)
@@ -448,7 +490,8 @@ class FaceView(context: Context) : View(context) {
     }
 
     /** Nothing quick is going on: only the slow drift and the glow move. */
-    private fun resting() = !touching && !listening && reaction == null && blinkStart < 0 && talk < 0.01f &&
+    private fun resting() = !touching && !listening && reaction == null && antic == null && blinkStart < 0 && talk < 0.01f &&
+        abs(slide) < 1f && abs(skew) < 0.01f &&
         abs(targetX - lookX) + abs(targetY - lookY) < 0.01f
 
     private companion object {
