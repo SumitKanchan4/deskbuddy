@@ -165,7 +165,11 @@ class Ears(context: Context) {
                     }
                 } else {
                     if (BuildConfig.DEBUG && nearWakePhrase(text)) Log.i(TAG, "nearly the wake phrase: \"$text\"")
-                    val request = afterWakePhrase(text) ?: continue
+                    val request = afterWakePhrase(text)
+                    if (request == null) {
+                        if (BuildConfig.DEBUG && text.isNotEmpty()) Log.i(TAG, "other speech, ${text.split(" ").size} words") // never which ones
+                        continue
+                    }
                     if (BuildConfig.DEBUG) Log.i(TAG, "wake phrase in \"$text\"")
                     awake = true
                     awakeSince = total

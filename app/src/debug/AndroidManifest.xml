@@ -2,4 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Runs ChatCheck over adb; release builds don't have it. -->
     <instrumentation android:name=".ChatCheck" android:targetPackage="app.deskbuddy" android:label="Kubo chat check" />
+
+    <application>
+        <!-- DUMP is a permission that adb has and other apps can't get. -->
+        <receiver android:name=".HearCheck" android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
 </manifest>

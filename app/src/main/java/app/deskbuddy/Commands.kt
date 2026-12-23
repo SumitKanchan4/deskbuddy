@@ -65,10 +65,10 @@ fun nearWakePhrase(text: String) = NEAR.containsMatchIn(text) && afterWakePhrase
 /**
  * "Suno Kubo" ("listen, Kubo"), as whole words. It replaced "Hey Kubo", which also set off "Hey Google", and that closed
  * Kubo. The spellings of the name are the ones the Hindi model wrote in spike S3 (कुबो, कूबो, गूबो, उबो), and for Hindi
- * computer voices (कुबॉय, कूब, कुब्बो), and from across the room (कुको). "सुनो खूब" is everyday speech, so it doesn't count.
+ * computer voices (कुबॉय, कूब, कुब्बो), and from across the room (कुको, कूपो, को वो, कबो). "सुनो खूब" is everyday speech, so it doesn't count.
  */
-private const val KUBO = "(?:(?!खूब(?:\\s|$))[कख]़?[ुू]+[बभव]्?ब?[ोूवाऊुॉ]*य?|[कख]ोब[ोू]+|क[ुू]+को|ग[ुू]+[बभ][ोू]+|क्यू\\s?ब[ोूाॉ]+य?|[उऊ]ओ?[बभव][ोूऊु]+)"
-private const val SUNO = "[सश][ुूो]?न[ोूुौा]+क?"
+private const val KUBO = "(?:(?!खूब(?:\\s|$))[कख]़?[ुू]+[बभव]्?ब?[ोूवाऊुॉ]*य?|[कख]ोब[ोू]+|क[ुू]+को|क[ुू]+प[ोू]+|क[ोुू]+\\s?वो|कब[ोू]+|ग[ुू]+[बभ][ोू]+|क्यू\\s?ब[ोूाॉ]+य?|[उऊ]ओ?[बभव][ोूऊु]+)"
+private const val SUNO = "(?:[सश][ुूो]?न[ोूुौा]+क?|स[ुि]न(?=\\s))"
 private val SUNO_KUBO = Regex("(?:^|\\s)$SUNO\\s*$KUBO(?=\\s|$)")
 private val NEAR = Regex("(?:^|\\s)[सशज][ुूोि]?न\\S*\\s*[कखगउऊब]|[कखग][ुूो]+[बभव][ोूऊु]")
 

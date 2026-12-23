@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         }
         val size = (56 * dp).toInt()
         setContentView(FrameLayout(this).apply {
-            addView(buddy.face)
+            addView(buddy.view)
             addView(gear, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END).apply {
                 topMargin = (16 * dp).toInt(); marginEnd = topMargin
             })
