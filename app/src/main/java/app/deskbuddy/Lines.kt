@@ -274,7 +274,7 @@ private fun hindiClock(hour: Int, minute: Int): String {
 }
 
 /** "बयालीस", "तीन दशमलव पाँच"; a number too long for words stays as digits. */
-internal fun hindiDigits(value: String): String {
+private fun hindiDigits(value: String): String {
     val (whole, decimals) = (value.removePrefix("-") + ".").split(".")
     if (whole.length > 7) return value
     return listOfNotNull(
@@ -293,10 +293,6 @@ private fun hindiLength(minutes: Int): String {
         if (m > 0) "${HINDI_NUMBERS[m - 1]} मिनट" else null,
     ).joinToString(" ")
 }
-
-/** [text] with its numbers as words. */
-internal fun hindiNumbersIn(text: String) =
-    text.replace(Regex("(?<=\\d),(?=\\d)"), "").replace(Regex("\\d+(\\.\\d+)?")) { hindiDigits(it.value) }
 
 /** 1 to 99. */
 internal val HINDI_NUMBERS = (

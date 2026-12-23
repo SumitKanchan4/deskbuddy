@@ -1,5 +1,7 @@
 package app.deskbuddy
 
+import java.text.Normalizer
+
 /*
  * Text preparation for Kubo's Kokoro voice. The engine's own front end only reads whole words from its
  * dictionary and silently skips everything else, so DeskBuddy turns text into phonemes itself:
@@ -196,7 +198,7 @@ class Phonemizer(
 
     /** Phonemes for one word, never empty. */
     fun word(raw: String): String {
-        val w = raw.trim('\'')
+        val w = Normalizer.normalize(raw.trim('\''), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "") // "Pogačar" as "Pogacar"
         val lower = w.lowercase()
         // Short all-caps words are initials: AM, TV, OK. Longer ones (NASA) are read as words when known.
         if (w.length in 2..3 && w.all { it.isUpperCase() }) return spell(lower)

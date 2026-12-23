@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 /** The sky, as Kubo tells it apart. */
 enum class Sky { CLEAR, CLOUDS, FOG, RAIN, SNOW, STORM }
 
-/** One day's weather, in °C. [rain] is the chance of it in percent, if known; [fog] is whether some is still to come. */
+/** One day's weather, in °C. [rain] is the chance of it in the hours still to come, in percent, if known; [fog] is whether some is still to come. */
 data class Day(val sky: Sky, val high: Int, val low: Int, val rain: Int?, val fog: Boolean)
 
 data class Forecast(val degrees: Int, val sky: Sky, val today: Day, val tomorrow: Day)
@@ -75,7 +75,7 @@ object Weather {
 /** One decimal is about 10 km. */
 internal fun forecastAddress(latitude: Double, longitude: Double) =
     "https://api.open-meteo.com/v1/forecast?latitude=%.1f&longitude=%.1f".format(Locale.ROOT, latitude, longitude) +
-        "&current=temperature_2m,weather_code&hourly=weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+        "&current=temperature_2m,weather_code&hourly=weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min" +
         "&timezone=auto&forecast_days=2"
 
 /** Anything but a whole and believable forecast is an [IOException]. */
@@ -86,14 +86,14 @@ internal fun parseForecast(json: String): Forecast = try {
     val daily = root.getAsJsonObject("daily")
     val hourly = root.getAsJsonObject("hourly")
     val thisHour = now["time"].asString.take(13) // "2026-12-23T22"
-    val fogHours = hourly.getAsJsonArray("time").map { it.asString }.zip(hourly.getAsJsonArray("weather_code"))
-        .filter { (time, code) -> time >= thisHour && !code.isJsonNull && skyOf(code.asInt) == Sky.FOG }.map { it.first }
+    fun toCome(i: Int, what: String) = hourly.getAsJsonArray("time").map { it.asString }.zip(hourly.getAsJsonArray(what))
+        .filter { (time, value) -> time >= thisHour && time.startsWith(daily.getAsJsonArray("time")[i].asString) && !value.isJsonNull }.map { it.second.asInt }
     fun day(i: Int) = Day(
         skyOf(daily.getAsJsonArray("weather_code")[i].asInt),
         degrees(daily.getAsJsonArray("temperature_2m_max")[i].asDouble),
         degrees(daily.getAsJsonArray("temperature_2m_min")[i].asDouble),
-        daily.getAsJsonArray("precipitation_probability_max")[i].takeUnless { it.isJsonNull }?.asInt,
-        fogHours.any { it.startsWith(daily.getAsJsonArray("time")[i].asString) },
+        toCome(i, "precipitation_probability").maxOrNull(),
+        toCome(i, "weather_code").any { skyOf(it) == Sky.FOG },
     )
     Forecast(degrees(now["temperature_2m"].asDouble), skyOf(now["weather_code"].asInt), day(0), day(1))
 } catch (e: RuntimeException) { // Gson's many ways to say that something is missing or isn't a number

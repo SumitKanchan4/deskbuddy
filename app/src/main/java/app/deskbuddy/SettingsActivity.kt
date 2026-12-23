@@ -320,7 +320,7 @@ class SettingsActivity : Activity() {
             } +
             "Weather: " + (if (knowsPlace) "for your approximate area, from Open-Meteo.com.\n"
             else "off. Use the button below to turn it on. If Android doesn't ask, allow the location in Settings > Apps > DeskBuddy > Permissions.\n") +
-            "News: three headlines from the BBC, looked up when you ask. The BBC sees your internet address, as any website does.\n" +
+            "News: three world stories from Wikipedia, in English, looked up when you ask. Wikipedia sees your internet address, as any website does.\n" +
             "Internet: used only for the weather, the news and the model download.\n" +
             "Thinking: " + if (thinks) "an AI model on this phone (Gemma). Its answers can be wrong, so check anything important.\n"
             else "the AI model isn't installed, so $BUDDY_NAME knows only the commands above.\n"

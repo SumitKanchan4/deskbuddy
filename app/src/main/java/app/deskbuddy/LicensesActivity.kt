@@ -74,8 +74,8 @@ class LicensesActivity : Activity() {
             • Weather data by Open-Meteo.com, rounded and put into words. Creative Commons Attribution 4.0.
               https://open-meteo.com, https://creativecommons.org/licenses/by/4.0/
 
-            • Headlines from BBC News and BBC News Hindi. Copyright BBC.
-              https://www.bbc.com/hindi, https://www.bbc.com/news
+            • News from "In the news" on Wikipedia, by its authors, without the notes about pictures. Creative Commons Attribution-ShareAlike 4.0.
+              https://en.wikipedia.org/wiki/Template:In_the_news, https://creativecommons.org/licenses/by-sa/4.0/
 
         """.trimIndent()
     }

@@ -7,8 +7,8 @@ import java.net.URL
 
 /** The only code in DeskBuddy that uses the network: HTTPS, to a fixed list of hosts. Blocks, so never on the main thread. */
 object Net {
-    /** GitHub, and where it sends you for a release file; the weather; and the BBC's news feeds. */
-    private val HOSTS = setOf("github.com", "release-assets.githubusercontent.com", "api.open-meteo.com", "feeds.bbci.co.uk")
+    /** GitHub, and where it sends you for a release file; the weather; and Wikipedia, for the news. */
+    private val HOSTS = setOf("github.com", "release-assets.githubusercontent.com", "api.open-meteo.com", "en.wikipedia.org")
     private const val TIMEOUT_MS = 20_000
     private const val TEXT_MAX = 500_000
 
@@ -31,6 +31,7 @@ object Net {
             connection.connectTimeout = timeoutMs
             connection.readTimeout = timeoutMs
             connection.setRequestProperty("User-Agent", "DeskBuddy") // Android's own one names the phone model
+            // shortcut: Wikipedia asks for contact details in it and may block apps without; add the public address before a release
             connection.setRequestProperty("Accept-Encoding", "identity")
             if (from != null) connection.setRequestProperty("Range", "bytes=$from-")
             val code = connection.responseCode

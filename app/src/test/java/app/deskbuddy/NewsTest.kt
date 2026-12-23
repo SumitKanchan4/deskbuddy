@@ -1,33 +1,41 @@
 package app.deskbuddy
 
+import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
 class NewsTest {
 
-    /** Built like the BBC's feed, with made-up headlines. */
-    private fun feed(vararg titles: String) = """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel>
-        <title>Not a headline</title><image><title>Nor this</title></image>""" +
-        titles.joinToString("") { "<item><media:title>No</media:title><title>$it</title><description>Nor <![CDATA[<b>this</b>]]></description></item>" } + "</channel></rss>"
+    /** Built like Wikipedia's answer, with made-up stories. */
+    private fun answer(vararg stories: String) = Gson().toJson(mapOf("parse" to mapOf("title" to "Template:In the news", "text" to
+        """<div class="mw-parser-output"><style>.a{b:c}</style><div role="figure"><img alt="Not this" /></div>
+        ${if (stories.isEmpty()) "" else "<ul>" + stories.joinToString("\n") { "<li>$it</li>" } + "</ul>"}
+        <div class="itn-footer"><b>Ongoing</b>: <ul><li><a href="/wiki/War">Not this either</a></li></ul></div></div>""")))
 
     @Test
-    fun takesThreeCleanHeadlines() = assertEquals(
-        listOf("दिल्ली में बारिश, 'सड़कें बंद'", "Tea & biscuits", "तीसरी ख़बर"),
-        parseHeadlines(feed("<![CDATA[दिल्ली में <b>बारिश</b>, 'सड़कें बंद']]>", " Tea &amp;\n biscuits$PAUSE", "", "क".repeat(201), "तीसरी ख़बर", "चौथी")))
+    fun takesThreeCleanStories() = assertEquals(
+        listOf("A cat & a dog win the Tea Cup.", "In Peru, José's “Moon” opens.", "A bridge (the longest) opens."),
+        parseHeadlines(answer("A <b><a href=\"/wiki/Cat\" title=\"Cat\">cat</a></b> &amp; a&#160;dog <i>(pictured)</i> win the\n Tea Cup.$PAUSE", " ",
+            "In Peru, José&#39;s “Moon” (rendering shown) opens.", "A".repeat(301), "A bridge (the longest) opens.", "A fourth one.")))
 
     @Test
     fun believesNothingElse() {
-        for (bad in listOf("", "{}", "<html>Log in to the Wi-Fi</html>", feed(), feed("a").dropLast(9),
-            """<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/hosts">]><rss><item><title>&x;</title></item></rss>"""))
+        for (bad in listOf("", "[]", "{}", "<html>Log in to the Wi-Fi</html>", """{"error":{"code":"ratelimited"}}""", """{"parse":{"text":null}}""", answer(), answer(" ")))
             assertThrows(bad, IOException::class.java) { parseHeadlines(bad) }
     }
 
     @Test
     fun saysWhereTheNewsIsFrom() {
-        assertEquals("बीबीसी हिंदी की ख़बरें।${PAUSE}पहली ख़बर: पच्चीस साल बाद दो हज़ार पाँच सौ लोग लौटे।${PAUSE}दूसरी ख़बर: क्यों?",
-            newsText(listOf("25 साल बाद 2,500 लोग लौटे", "क्यों?"), BuddyLanguage.HINDI))
-        assertEquals("Here's the news from the BBC.${PAUSE}First: 25 return.", newsText(listOf("25 return"), BuddyLanguage.ENGLISH))
+        for (language in BuddyLanguage.entries) assertTrue(newsText(listOf("One."), language).split(PAUSE)[0].contains(Regex("Wikipedia|विकिपीडिया")))
+        assertEquals("दुनिया की news, Wikipedia से, English में।${PAUSE}पहली ख़बर: One.${PAUSE}दूसरी ख़बर: Two.", newsText(listOf("One.", "Two."), BuddyLanguage.HINGLISH))
+    }
+
+    @Test
+    fun doesNotSkipAccentedLetters() {
+        val p = Phonemizer(emptyMap())
+        for ((name, plain) in listOf("Pogačar" to "Pogacar", "Jerí" to "Jeri", "Jürgen" to "Jurgen")) assertEquals(p.sentences(plain), p.sentences(name))
     }
 }

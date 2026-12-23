@@ -2,54 +2,58 @@ package app.deskbuddy
 
 import android.content.Context
 import android.util.Log
-import org.xml.sax.InputSource
-import org.xml.sax.SAXException
+import com.google.gson.JsonParser
 import java.io.IOException
-import java.io.StringReader
-import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.concurrent.thread
 
-/** The top headlines from the BBC's public news feeds, looked up only when you ask. Only headlines, never articles. */
+/** The top stories from "In the news" on Wikipedia's front page, one sentence each, looked up only when you ask. */
 object News {
     private const val TAG = "DeskBuddyNews"
 
     /** Fails without the internet. Answers on the main thread. */
-    fun ask(context: Context, language: BuddyLanguage, onAnswer: (Result<List<String>>) -> Unit) {
+    fun ask(context: Context, onAnswer: (Result<List<String>>) -> Unit) {
         thread(name = "news") {
-            val result = runCatching { parseHeadlines(Net.text(newsAddress(language))) }
-                .onFailure { Log.w(TAG, "no news: ${it.javaClass.simpleName}") }
+            val result = runCatching { parseHeadlines(Net.text(NEWS_ADDRESS)) }.onFailure { Log.w(TAG, "no news: ${it.javaClass.simpleName}") }
             context.mainExecutor.execute { onAnswer(result) }
         }
     }
 }
 
-internal fun newsAddress(language: BuddyLanguage) =
-    "https://feeds.bbci.co.uk/" + if (language == BuddyLanguage.ENGLISH) "news/world/asia/india/rss.xml" else "hindi/rss.xml"
+internal const val NEWS_ADDRESS = "https://en.wikipedia.org/w/api.php?action=parse&page=Template:In_the_news&prop=text&format=json&formatversion=2"
 
-/** The first three headlines in a news feed, as plain text. Anything but a feed with headlines is an [IOException]. */
-internal fun parseHeadlines(xml: String): List<String> {
-    if ("<!DOCTYPE" in xml) throw IOException("a feed needs no DOCTYPE, and one could make the parser read other things")
-    val items = try {
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(InputSource(StringReader(xml))).getElementsByTagName("item")
-    } catch (e: SAXException) {
-        throw IOException("not a feed", e)
+/** The first three stories, as plain text. They are the first list in the box; anything without them is an [IOException]. */
+internal fun parseHeadlines(json: String): List<String> {
+    val box = try {
+        JsonParser.parseString(json).asJsonObject.getAsJsonObject("parse")["text"].asString
+    } catch (e: RuntimeException) { // Gson's many ways to say that something is missing or isn't text
+        throw IOException("not Wikipedia's answer", e)
     }
-    return (0 until items.length).asSequence().mapNotNull { i ->
-        val parts = items.item(i).childNodes
-        (0 until parts.length).map(parts::item).find { it.nodeName == "title" }?.textContent
-    }.map { Feeling.unmarked(it).replace(PAUSE, " ").replace(Regex("<[^>]*>"), "").replace(Regex("\\s+"), " ").trim() }
-        .filter { it.length in 1..200 }.take(3).toList().ifEmpty { throw IOException("no headlines") }
+    val stories = box.substringBefore("itn-footer").substringAfter("<ul>", "").substringBefore("</ul>")
+    return stories.split("</li>").asSequence()
+        .map { Feeling.unmarked(textOf(it)).replace(PAUSE, " ").replace(PICTURED, "").replace(Regex("\\s+"), " ").trim() }
+        .filter { it.length in 1..300 }.take(3).toList().ifEmpty { throw IOException("no stories") }
 }
 
-/** What Kubo says and shows: where the news is from, then one headline at a time. */
+/** "(pictured)", "(landslide pictured)", "(rendering shown)": Kubo has no picture. */
+private val PICTURED = Regex("\\s*\\([^()]*(pictured|shown)\\)")
+
+private fun textOf(html: String) = html.replace(Regex("<[^>]*>"), "").replace(Regex("&(#?\\w+);")) {
+    val name = it.groupValues[1]
+    when (name) {
+        "amp" -> "&"; "lt" -> "<"; "gt" -> ">"; "quot" -> "\""; "nbsp" -> " "
+        else -> name.removePrefix("#").toIntOrNull()?.takeIf(Character::isBmpCodePoint)?.let { code -> if (code == 160) " " else "${code.toChar()}" } ?: ""
+    }
+}
+
+/** What Kubo says and shows: where the news is from, then one story at a time. The stories stay in English, because Gemma could change the facts. */
 fun newsText(headlines: List<String>, language: BuddyLanguage): String {
-    val english = language == BuddyLanguage.ENGLISH
-    val first = if (english) "Here's the news from the BBC." else "बीबीसी हिंदी की ख़बरें।"
-    val order = if (english) listOf("First", "Second", "Third") else listOf("पहली ख़बर", "दूसरी ख़बर", "तीसरी ख़बर")
-    return (listOf(first) + headlines.zip(order) { headline, which ->
-        val said = if (language == BuddyLanguage.HINDI) hindiNumbersIn(headline) else headline
-        "$which: $said" + if (said.last() in ".?!।") "" else if (english) "." else "।"
-    }).joinToString(PAUSE)
+    val first = when (language) {
+        BuddyLanguage.HINDI -> "दुनिया की ख़बरें, विकिपीडिया से, अंग्रेज़ी में।"
+        BuddyLanguage.HINGLISH -> "दुनिया की news, Wikipedia से, English में।"
+        BuddyLanguage.ENGLISH -> "Here's the world news from Wikipedia."
+    }
+    val order = if (language == BuddyLanguage.ENGLISH) listOf("First", "Second", "Third") else listOf("पहली ख़बर", "दूसरी ख़बर", "तीसरी ख़बर")
+    return (listOf(first) + headlines.zip(order) { headline, which -> "$which: $headline" }).joinToString(PAUSE)
 }
 
 private val NEWS = Regex("(?<!गुड |बैड |फेक )न्यूज(?! ?पेपर)|समाचार(?! ?पत्र)|हेडलाइ[नं]|खबरें|(आज की|ताजा|नई|बडी|मुख्य) खबर|खबर (सुना|बता|क्या)|क्या खबर")

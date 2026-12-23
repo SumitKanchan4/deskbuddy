@@ -54,7 +54,7 @@ class ModelsTest {
     @Test
     fun talksOnlyToItsHostsOverHttps() {
         for (ok in listOf("https://github.com/a/b", "https://release-assets.githubusercontent.com/a?b=c", forecastAddress(1.0, 2.0),
-            newsAddress(BuddyLanguage.HINDI), newsAddress(BuddyLanguage.ENGLISH))) assertTrue(ok, Net.allowed(URL(ok)))
+            NEWS_ADDRESS)) assertTrue(ok, Net.allowed(URL(ok)))
         for (bad in listOf("http://github.com/a", "https://github.com.evil.example/a", "https://evil.example/github.com", "https://github.com@evil.example/a",
             "https://github.com:8443/a", "https://me@github.com/a", "https://raw.githubusercontent.com/a", "file:///data/a")) assertFalse(bad, Net.allowed(URL(bad)))
     }

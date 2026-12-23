@@ -280,7 +280,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             Command.WEATHER -> lookUp({ Weather.ask(context, it) }) {
                 answer(weatherLine(it, asksTomorrow(text), language, asksFog(text)), keep = false)
             }
-            Command.NEWS -> lookUp({ News.ask(context, language, it) }) {
+            Command.NEWS -> lookUp({ News.ask(context, it) }) {
                 val news = newsText(it, language)
                 face.show(news)
                 say(news, keep = false)

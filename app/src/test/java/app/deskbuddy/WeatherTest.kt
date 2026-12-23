@@ -12,13 +12,14 @@ class WeatherTest {
     /** What Open-Meteo really sent on 23 December 2026, without the parts Kubo doesn't read. */
     private val delhi = """{"latitude":28.576448,"longitude":77.18678,"timezone":"Asia/Kolkata",
         "current":{"time":"2026-12-23T22:15","interval":900,"temperature_2m":15.8,"weather_code":0},
-        "hourly":{"time":["2026-12-23T08:00","2026-12-23T22:00","2026-12-24T07:00","2026-12-24T12:00"],"weather_code":[45,0,48,null]},
+        "hourly":{"time":["2026-12-23T08:00","2026-12-23T22:00","2026-12-24T07:00","2026-12-24T12:00"],"weather_code":[45,0,48,null],
+        "precipitation_probability":[90,20,null,null]},
         "daily":{"time":["2026-12-23","2026-12-24"],"weather_code":[45,61],"temperature_2m_max":[21.6,23.1],
-        "temperature_2m_min":[12.4,-2.6],"precipitation_probability_max":[0,null]}}"""
+        "temperature_2m_min":[12.4,-2.6]}}"""
 
     @Test
     fun readsTheForecast() = assertEquals(
-        Forecast(16, Sky.CLEAR, Day(Sky.FOG, 22, 12, 0, fog = false), Day(Sky.RAIN, 23, -3, null, fog = true)), parseForecast(delhi))
+        Forecast(16, Sky.CLEAR, Day(Sky.FOG, 22, 12, 20, fog = false), Day(Sky.RAIN, 23, -3, null, fog = true)), parseForecast(delhi))
 
     @Test
     fun believesNothingElse() {
