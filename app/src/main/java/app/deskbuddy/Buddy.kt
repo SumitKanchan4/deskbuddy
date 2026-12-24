@@ -280,10 +280,13 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             Command.WEATHER -> lookUp({ Weather.ask(context, it) }) {
                 answer(weatherLine(it, asksTomorrow(text), language, asksFog(text)), keep = false)
             }
-            Command.NEWS -> lookUp({ News.ask(context, it) }) {
-                val news = newsText(it, language)
-                face.show(news)
-                say(news, keep = false)
+            Command.NEWS -> {
+                val newsLanguage = newsLanguage(text, language)
+                lookUp({ News.ask(context, newsLanguage == BuddyLanguage.ENGLISH, it) }) {
+                    val news = newsText(it, newsLanguage)
+                    face.show(news)
+                    say(news, keep = false)
+                }
             }
             Command.HUSH -> {
                 face.react(Mood.QUIET, 3000)
@@ -302,7 +305,9 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             if (mine != lookup) return@ask
             face.thinking = false
             result.onSuccess(onFound)
-                .onFailure { answer(if (it is Weather.NoPlace) lines.whereAmI else lines.noInternet) }
+                .onFailure {
+                    answer(when (it) { is Weather.NoPlace -> lines.whereAmI; is News.NoKey -> lines.noNewsKey; else -> lines.noInternet })
+                }
         }
     }
 
