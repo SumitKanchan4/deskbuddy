@@ -266,9 +266,10 @@ class SettingsActivity : Activity() {
             .setMessage(
                 "$BUDDY_NAME can tell you when someone important writes to you, for example on WhatsApp, by SMS or by mail. For that it needs " +
                     "notification access, which lets an app see every notification on this phone.\n\n" +
-                    "• DeskBuddy takes only the sender's name and the time from messages, and doesn't look at the text.\n" +
                     "• You choose the people. Only their names are saved, on this phone, and nothing is sent anywhere.\n" +
-                    "• $BUDDY_NAME says only that a message came and in which app, not who wrote, because others may be in the room.\n\n" +
+                    "• What they write stays in memory for ten minutes, so you can ask about it. Messages that may hold a code aren't kept at all.\n" +
+                    "• $BUDDY_NAME first says only that a message came and in which app. Anyone in the room can then ask whose it is, but it reads the message " +
+                    "only when the phone is unlocked.\n\n" +
                     "Turn it on in the page that opens next. If Android calls it a restricted setting, open Settings > Apps > DeskBuddy, tap the " +
                     "three dots and allow restricted settings first. You can turn it off on the same page at any time."
             )
@@ -429,7 +430,7 @@ class SettingsActivity : Activity() {
             "Messages: " + when {
                 !seesMessages -> "off. Use the button below to let $BUDDY_NAME tell you about messages.\n"
                 Messages.people(this).isEmpty() -> "on, but you haven't chosen anyone yet. Use the button below.\n"
-                else -> "$BUDDY_NAME tells you when one of your important people writes, but not who or what. Aloud from 8 in the morning to 10 at night, else only on the " +
+                else -> "$BUDDY_NAME tells you when one of your important people writes. Ask “message kiska hai?” or “message kya hai?” within ten minutes to hear more. Aloud from 8 in the morning to 10 at night, else only on the " +
                     "screen. Android's settings for notification access turn it off.\n"
             } +
             "Internet: used only for the weather, the news and the model download.\n" +

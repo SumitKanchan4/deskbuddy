@@ -4,24 +4,32 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.Parcelable
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 
-/** Who wrote, when, and in which app, if Kubo knows its name. Never what: DeskBuddy doesn't look at the text at all. */
-data class Message(val from: String, val at: Long, val app: String? = null)
+/** Who wrote, when, in which app if Kubo knows its name, and what if it may be read out. */
+data class Message(val from: String, val at: Long, val app: String? = null, val text: String? = null)
 
 /**
  * The people whose messages Kubo tells you about, picked by you from the names in your notifications, so it never needs
- * your contacts. Only the picked names are saved. Never logged. Main thread only.
+ * your contacts. Only the picked names are saved. What they
+ * wrote stays in memory for ten minutes, so you can ask about it. Never logged. Main thread only.
  */
 object Messages {
     private const val KEY_PEOPLE = "people"
     private const val SEEN_MAX = 50
+    private const val RECENT_MAX = 10
+    private const val RECENT_MS = 10 * 60_000L
 
     private val seen = LinkedHashSet<String>()
     private val burst = Burst()
+    private val recent = ArrayDeque<Pair<Long, Message>>() // with the time it came, the newest last
+    private val handler = Handler(Looper.getMainLooper())
 
     fun component(context: Context) = ComponentName(context, MessageListener::class.java)
 
@@ -48,9 +56,26 @@ object Messages {
     fun arrived(context: Context, message: Message) {
         saw(message)
         val buddy = Buddy.onScreen ?: return
-        if (message.from !in people(context) || !burst.isNew(message)) return
+        if (message.from !in people(context)) return
+        if (recent.none { it.second == message }) {
+            recent.addLast(SystemClock.elapsedRealtime() to message)
+            if (recent.size > RECENT_MAX) recent.removeFirst()
+            handler.postDelayed(::forget, RECENT_MS + 1000)
+        }
+        if (!burst.isNew(message)) return
         Log.i("DeskBuddy", "someone important wrote")
         buddy.messageOn(message.app)
+    }
+
+    /** The messages you can still ask about, the newest last. */
+    fun recent(): List<Message> {
+        forget()
+        return recent.map { it.second }
+    }
+
+    private fun forget() {
+        val now = SystemClock.elapsedRealtime()
+        recent.removeAll { now - it.first > RECENT_MS }
     }
 }
 
@@ -78,7 +103,46 @@ private const val BURST_MS = 2 * 60_000L
 internal fun cleanName(name: CharSequence?): String? = name?.toString()?.take(200)
     ?.let { Feeling.unmarked(it).replace(PAUSE, " ").replace(Regex("[\\p{C}\\s]+"), " ").trim().take(40).trim() }?.ifEmpty { null }
 
-/** Hears about notifications once you allow it in Android's settings. It takes the names out of messages and leaves everything else alone. */
+/** A message as it can be read out, or null if it's empty or may hold a code. Decided here, so that a code is never even kept. */
+internal fun cleanMessage(text: CharSequence?): String? {
+    val clean = Feeling.unmarked(text?.toString().orEmpty().take(2000)).replace(PAUSE, " ").replace(WEB, "(link)").replace(Regex("[\\p{Cc}\\s]+"), " ").trim()
+    if (clean.none { it.isLetterOrDigit() } || hasCode(clean)) return null
+    return if (clean.length <= MESSAGE_MAX) clean else clean.take(MESSAGE_MAX).substringBeforeLast(' ') + "…"
+}
+
+private val WEB = Regex("(https?://|www\\.)\\S+", RegexOption.IGNORE_CASE)
+private const val MESSAGE_MAX = 300
+
+/** What you can ask about messages: whether there are any, whose they are, and what they say. */
+enum class MessageAsk { ANY, WHO, WHAT }
+
+private val MESSAGE = Regex("म[ैे]स[ेिै]?ज|संदेश|सन्देश|ईमेल|इमेल| मेल ")
+private val WHO = Regex("किसका|किसके|किसकी|किसने|किस का|कौन|हू सेंट|हू रोट|हूज|हू इज|फ्रॉम हू")
+private val WHAT = Regex("क्या|लिखा|पढ|सुना|बता|रीड|वॉट|वट |व्हाट|व्हेट")
+private val WHO_ALONE = Regex("किसका|किसने|किस का|हू सेंट|हू रोट|हूज|फ्रॉम हू|हू इज इट फ्रॉम")
+private val WHAT_ALONE = Regex("क्या (लिखा|भेजा|बोला|कहा|है उसमें|है इसमें)|(उसमें|इसमें) क्या|पढ[ ़]|पढ(ो|िए|कर|ें)|रीड इट|(वॉट|व्हाट) (डज|डिड)")
+private val NOT_ASKING = Regex("भेज(ो|ना|ें|िए| )|सेंड|मतलब|मीनिंग") // "send a message", "what does message mean"
+
+/** What [heard] asks about messages, or null. With [recent] messages a short "किसका है" or "क्या लिखा है" is enough. */
+internal fun asksMessages(heard: String, recent: Boolean): MessageAsk? {
+    val t = " ${plain(heard)} "
+    fun has(r: Regex) = r.containsMatchIn(t)
+    return when {
+        has(NOT_ASKING) -> null
+        has(MESSAGE) -> when {
+            has(WHO) -> MessageAsk.WHO
+            has(Regex("कोई|एनी")) -> MessageAsk.ANY
+            has(WHAT) -> MessageAsk.WHAT
+            else -> null
+        }
+        !recent || t.trim().split(" ").size > 5 -> null
+        has(WHO_ALONE) -> MessageAsk.WHO
+        has(WHAT_ALONE) -> MessageAsk.WHAT
+        else -> null
+    }
+}
+
+/** Hears about notifications once you allow it in Android's settings. It looks only at messages from one person to you. */
 class MessageListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
@@ -102,6 +166,7 @@ class MessageListener : NotificationListenerService() {
             n.category == Notification.CATEGORY_MESSAGE || n.category == Notification.CATEGORY_EMAIL -> extras.getCharSequence(Notification.EXTRA_TITLE)
             else -> null
         }
-        cleanName(name)?.let { Message(it, last?.timestamp ?: if (n.`when` > 0) n.`when` else sbn.postTime, APPS[sbn.packageName]) }
+        val text = if (last != null) last.text else extras.getCharSequence(Notification.EXTRA_TEXT)
+        cleanName(name)?.let { Message(it, last?.timestamp ?: if (n.`when` > 0) n.`when` else sbn.postTime, APPS[sbn.packageName], cleanMessage(text)) }
     }.getOrNull()
 }

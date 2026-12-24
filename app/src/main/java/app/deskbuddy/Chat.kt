@@ -136,6 +136,14 @@ private val LONG_DIGITS = Regex("\\d(?:[ -]?\\d){5,}")
 private val SECRET = Regex("otp|password|पासवर्ड|ओटीपी|\\bpin\\b|पिन (कोड|नंबर)", RegexOption.IGNORE_CASE)
 private val REFUSAL = Regex("नहीं|मत |कभी न|\\bnot?\\b|never|cannot|n['’]t\\b", RegexOption.IGNORE_CASE)
 
+/** Whether [text] may hold a one-time code, a card or an account number, which must never be read aloud. */
+internal fun hasCode(text: String): Boolean {
+    val digits = text.map { if (it.isDigit()) Character.getNumericValue(it).toString() else "$it" }.joinToString("") // also १२३४
+    return LONG_DIGITS.containsMatchIn(digits) || (SECRET.containsMatchIn(text) || CODE.containsMatchIn(text)) && Regex("\\d(?:[ -]?\\d){2,}").containsMatchIn(digits)
+}
+
+private val CODE = Regex("\\bcode\\b|कोड|verif|passcode|\\bcvv\\b", RegexOption.IGNORE_CASE)
+
 /**
  * The last check before Kubo speaks: Gemma's [reply] made fit to say aloud, or null if it must not be said. Links, long
  * numbers, codes and Kubo's own instructions are dropped whole, because half of such a reply is no better.

@@ -1,6 +1,7 @@
 package app.deskbuddy
 
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -273,6 +274,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         serious = danger != null
         danger?.let { return answer(if (it == Danger.EMERGENCY) lines.emergency else lines.selfHarm) }
         parseReminder(text, LocalDateTime.now())?.let { return remember(it) }
+        asksMessages(text, Messages.recent().isNotEmpty())?.let { return tellMore(it) }
         val command = parseCommand(text)
         Log.i(TAG, "command $command" + if (BuildConfig.DEBUG) " from \"$text\"" else "") // your words only in debug builds
         when (command) {
@@ -375,6 +377,27 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         face.react(Mood.ALERT, 5000)
         face.show(text)
         if (canAnnounce(signals)) say(text)
+    }
+
+    /** Answers a question about the messages, from memory and in code, so no name or word can be made up. */
+    private fun tellMore(ask: MessageAsk) {
+        val messages = Messages.recent()
+        wrote.clear() // you know already
+        Log.i(TAG, "asked about messages: $ask")
+        when {
+            messages.isEmpty() -> answer(lines.noMessages)
+            ask == MessageAsk.ANY -> answer(lines.wrote(messages.map { it.app }))
+            ask == MessageAsk.WHO -> answer(lines.whose(messages), keep = false)
+            context.getSystemService(KeyguardManager::class.java).isDeviceLocked -> { // anyone in the room may be asking
+                answer(lines.unlockFirst)
+                context.startActivity(UnlockActivity.toRead(context))
+            }
+            else -> {
+                val text = lines.read(messages)
+                face.show(text)
+                say(text, keep = false)
+            }
+        }
     }
 
     /** Kubo isn't alone, so it waits a while before it starts something by itself. */
