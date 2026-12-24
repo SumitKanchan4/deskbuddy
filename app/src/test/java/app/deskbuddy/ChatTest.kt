@@ -196,4 +196,10 @@ class ChatTest {
         }
         assertFalse(Regex("[A-Za-z]").containsMatchIn(instructions(BuddyLanguage.HINDI).replace("<heard>", "").replace("</heard>", "")))
     }
+
+    @Test
+    fun dropsAStrayWordAtTheEnd() {
+        assertEquals("जापान की राजधानी टोक्यो है।", checkReply("जापान की राजधानी टोक्यो है, आपका।", BuddyLanguage.HINGLISH))
+        assertEquals("यह घर है आपका।", checkReply("यह घर है आपका।", BuddyLanguage.HINGLISH))
+    }
 }

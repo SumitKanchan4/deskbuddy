@@ -159,7 +159,7 @@ fun checkReply(reply: String, language: BuddyLanguage, max: Int = REPLY_MAX): St
                 else -> appendCodePoint(cp)
             }
         }
-    }.replace(Regex("\\s+"), " ").trim()
+    }.replace(Regex("\\s+"), " ").trim().replace(Regex(", आपका(?=[।.!]?$)"), "") // a habit Gemma gets into in a longer talk
     if (text.none { it.isLetterOrDigit() } || '<' in text || LINK.containsMatchIn(text) || LONG_DIGITS.containsMatchIn(text)) return null
     val spoken = plain(text).lowercase().split(" ")
     val secret = SECRET.containsMatchIn(text)

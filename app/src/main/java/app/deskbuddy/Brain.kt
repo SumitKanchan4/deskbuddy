@@ -84,6 +84,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
                 main.postDelayed(forget, FORGET_MS)
                 onReply(reply)
             }
+            try { makeRoom() } catch (e: Exception) { Log.w(TAG, "couldn't shorten the talk", e); endTalk() }
         }
     }
 
@@ -92,16 +93,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         val t0 = SystemClock.elapsedRealtime()
         val story = wantsStory(heard)
         val maxReply = if (story) MAX_STORY_TOKENS else MAX_REPLY_TOKENS
-        // A talk that has grown too long starts over with its end, because the instructions must never fall out.
-        // That takes a second. Not before a story, which needs the room.
-        if ((talk?.getTokenCount() ?: 0) + QUESTION_TOKENS + maxReply > MAX_TOKENS) {
-            val said = lastTwo
-            endTalk()
-            if (!story) {
-                talk = conversation(engine ?: return null, said)
-                lastTwo = said
-            }
-        }
+        if (!roomFor(maxReply)) endTalk() // the instructions must never fall out
         val goesOn = talk != null
         val chat = (talk ?: start ?: return null).clone() // a copy, so a thought cut off in the middle isn't remembered
         var kept = false
@@ -129,6 +121,18 @@ class Brain(context: Context, private val language: BuddyLanguage) {
             if (BuildConfig.DEBUG) Log.i(TAG, "Gemma said \"$raw\"") // only in debug builds, like your words
             return reply
         } finally { if (!kept) chat.close() }
+    }
+
+    private fun roomFor(reply: Int) = (talk?.getTokenCount() ?: 0) + QUESTION_TOKENS + reply <= MAX_TOKENS
+
+    /** Starts a talk that has grown too long over with its end. Takes about five seconds, so it's done while Kubo speaks. */
+    private fun makeRoom() {
+        if (roomFor(MAX_REPLY_TOKENS)) return
+        val said = lastTwo
+        endTalk()
+        talk = conversation(engine ?: return, said)
+        lastTwo = said
+        Log.i(TAG, "talk shortened to ${talk?.getTokenCount()} tokens")
     }
 
     private fun endTalk() {
