@@ -20,9 +20,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buddy = Buddy(this) { faceDown ->
+        buddy = Buddy(this) { dark ->
             window.attributes = window.attributes.apply {
-                screenBrightness = if (faceDown) 0f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                screenBrightness = if (dark) 0f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             }
         }
         val dp = resources.displayMetrics.density

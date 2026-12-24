@@ -49,7 +49,33 @@ data class Signals(
     val hushed: Boolean = false,
     /** One of your meetings is on. */
     val meeting: Boolean = false,
-)
+    val charging: Boolean = false,
+    /** The room has been dark for a while; see [Darkness]. */
+    val dark: Boolean = false,
+) {
+    /** In the dark on the charger, Kubo's face is a clock. */
+    val asClock get() = dark && charging
+}
+
+// shortcut: both are guesses, 10 being about a dim lamp; set them from the "someone's here" lines in the log after a few days.
+internal const val LIT_LUX = 10f
+private const val DARK_LUX = 3f
+private const val DARK_MS = 10_000L
+
+/** Tells when the room is dark: after ten seconds of it, so a hand over the phone doesn't count, until it's lit again. */
+class Darkness {
+    var dark = false
+        private set
+    private var since: Long? = null
+
+    /** Call every second or so. [lux] is null if the phone can't tell. */
+    fun check(lux: Float?, now: Long): Boolean {
+        if (lux == null || lux >= LIT_LUX) dark = false
+        if (lux == null || lux >= DARK_LUX) since = null // in between it stays as it was, or Kubo's own light would make it flicker
+        else if (now - (since ?: now.also { since = it }) >= DARK_MS) dark = true
+        return dark
+    }
+}
 
 const val LOW_BATTERY_PCT = 20
 
@@ -73,8 +99,8 @@ fun baseMood(s: Signals): Mood = when {
 /** Kubo never talks over a call, during Do Not Disturb or a meeting, while face down, or after being told to hush. */
 fun canSpeak(s: Signals) = !s.inCall && !s.dnd && !s.meeting && !s.faceDown && !s.hushed
 
-/** Left alone, Kubo keeps itself busy, but not while it's tired or has to stay quiet, or while you focus. */
-fun canPlay(s: Signals) = canSpeak(s) && s.focus == FocusPhase.IDLE && baseMood(s) != Mood.SLEEPY
+/** Left alone, Kubo keeps itself busy, but not while it's tired, a clock or has to stay quiet, or while you focus. */
+fun canPlay(s: Signals) = canSpeak(s) && !s.asClock && s.focus == FocusPhase.IDLE && baseMood(s) != Mood.SLEEPY
 
 /** Kubo speaks first only from 8, later than it wakes up: the phone may be charging beside someone still asleep. */
 fun canTalkFirst(s: Signals) = canPlay(s) && s.hour >= 8

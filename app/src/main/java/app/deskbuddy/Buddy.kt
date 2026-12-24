@@ -1,6 +1,7 @@
 package app.deskbuddy
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
@@ -34,7 +35,7 @@ import kotlin.random.Random
  * Between [start] and [stop] it greets you in its own voice (Kokoro, or Android's voice as a fallback), reacts to the
  * phone's state and motion, runs the focus timer, and answers you after a double-tap or "Suno Kubo".
  * Only listening needs a permission: battery, Do Not Disturb, call state and the accelerometer are open to apps.
- * [dim] is told when nobody can see the screen, because the phone lies face down. Main thread only.
+ * [dim] is told when the screen should be dark: the phone lies face down, or the room is dark and Kubo is a clock. Main thread only.
  */
 class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : SensorEventListener {
 
@@ -72,13 +73,14 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var meetings = emptyList<Meeting>()
     private var meetingsAt = 0L // when they were last read, 0 for never
     private var lux: Float? = null // how bright the room is, if the phone can tell
+    private val darkness = Darkness()
     private var hereAt: Long? = null // when you last touched, lifted or talked to Kubo
     private val wrote = ArrayList<String?>() // the apps of important messages Kubo hasn't told you about yet
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_BATTERY_CHANGED -> update { copy(batteryPct = batteryPct(intent)) }
+                Intent.ACTION_BATTERY_CHANGED -> update { copy(batteryPct = batteryPct(intent), charging = isCharging(intent)) }
                 NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> update { copy(dnd = isDnd()) }
             }
         }
@@ -89,6 +91,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private val tick = object : Runnable {
         override fun run() {
             watchMeetings()
+            update { copy(dark = darkness.check(lux, SystemClock.uptimeMillis())) }
             refreshFocus(announce = true)
             remindIfDue()
             listenOn()
@@ -142,10 +145,10 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         lastPhase = focusPhase(startedAt, System.currentTimeMillis(), focusMs())
         if (lastPhase == FocusPhase.IDLE && startedAt > 0) focusStore.edit().clear().apply()
         update {
-            copy(batteryPct = batteryPct(battery), inCall = isCallMode(audio.mode), dnd = isDnd(), focus = lastPhase)
+            copy(batteryPct = batteryPct(battery), charging = isCharging(battery), inCall = isCallMode(audio.mode), dnd = isDnd(), focus = lastPhase)
         }
         touched()
-        here() // you opened the app, or put the phone on its charger
+        if (context is Activity) here() // you opened the app; the screen saver also starts when nobody is there
         handler.post(tick)
 
         // Settings apply from the next start.
@@ -241,7 +244,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             stopThinking()
         }
         if (waiting && !canWait(new)) stopListening()
-        if (old.faceDown != new.faceDown) dim(new.faceDown)
+        val dark = new.faceDown || new.asClock
+        if (dark != (old.faceDown || old.asClock)) dim(dark)
     }
 
     private fun say(text: String, keep: Boolean = true) {
@@ -712,6 +716,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     }
 
     private fun isCallMode(mode: Int) = mode in CALL_MODES
+
+    private fun isCharging(intent: Intent?) = (intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
 
     private fun batteryPct(intent: Intent?): Int {
         val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1

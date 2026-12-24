@@ -13,10 +13,12 @@ import android.os.SystemClock
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.format.DateFormat
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -26,7 +28,11 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Kubo's face: two glowing eyes and a small mouth, drawn on black. */
+/** The two numbers Kubo has for eyes when it's a clock: the hour and the minute. */
+fun clockEyes(now: LocalTime, hours24: Boolean) =
+    (if (hours24) "${now.hour}".padStart(2, '0') else "${(now.hour + 11) % 12 + 1}") to "${now.minute}".padStart(2, '0')
+
+/** Kubo's face: two glowing eyes and a small mouth, drawn on black. In the dark the eyes are the time. */
 class FaceView(context: Context) : View(context) {
 
     /** Set by [Buddy] whenever the phone's state changes. */
@@ -72,6 +78,9 @@ class FaceView(context: Context) : View(context) {
     private val timerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = glow; alpha = 120; textAlign = Paint.Align.CENTER
     }
+    private val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow; textAlign = Paint.Align.CENTER }
+    private var busyAt = 0L // when Kubo last had a use for its face
+    private var clock = 0f // 0 for the face, 1 for the clock, in between while one fades into the other
     private val zPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
     private val talkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glow }
     private val tonguePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF7A9A.toInt() }
@@ -210,6 +219,7 @@ class FaceView(context: Context) : View(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val s = min(w, h).toFloat()
         zPaint.textSize = s * 0.08f
+        clockPaint.textSize = s * 0.36f
         timerPaint.textSize = s * 0.05f
         captionPaint.textSize = s * 0.05f
         glowPaint.shader = RadialGradient(
@@ -278,6 +288,15 @@ class FaceView(context: Context) : View(context) {
             }
         }
         val k = 1f - exp(-dt * 8f)
+        // Anything going on brings the face back, and it stays through the pauses while Kubo speaks.
+        if (!signals.asClock || signals.focus != FocusPhase.IDLE || touching || listening || thinking || reaction != null ||
+            voiceMood() != null || voiceLevel() > 0f) busyAt = now
+        val wantClock = now - busyAt > CLOCK_AFTER_MS
+        clock += ((if (wantClock) 1f else 0f) - clock) * (1f - exp(-dt * (if (wantClock) 2f else 8f)))
+        if (wantClock) {
+            targetX = 0f
+            targetY = 0f
+        }
         lookX += (targetX - lookX) * k
         lookY += (targetY - lookY) * k
         val wantOpen = if (antic == Antic.YAWN && anticPart in 0.15f..0.8f) 0.12f else when (mood) {
@@ -309,7 +328,7 @@ class FaceView(context: Context) : View(context) {
         val wantDim = if (mood == Mood.QUIET) 0.4f else 1f
         dim += (wantDim - dim) * (1f - exp(-dt * 3f))
 
-        if (blinkStart < 0 && now > nextBlink && mood != Mood.HAPPY && mood != Mood.DIZZY) blinkStart = now
+        if (blinkStart < 0 && now > nextBlink && clock < 0.5f && mood != Mood.HAPPY && mood != Mood.DIZZY) blinkStart = now
     }
 
     private fun blinkFactor(now: Long): Float {
@@ -340,6 +359,38 @@ class FaceView(context: Context) : View(context) {
         if (mood == Mood.ALERT) cy -= abs(sin(t * 6f)) * s * 0.025f // little hops
         if (mood == Mood.SCARED) cx += sin(t * 45f) * s * 0.006f // a shiver
 
+        if (clock > 0.01f) drawClock(c, cx, cy + sin(t / 31f) * s * 0.06f, s) // wanders further, because it's there all night
+        if (!isClock()) drawFace(c, cx, cy, s, t, now, dim * (1f - clock))
+        if (mood == Mood.THINKING && imagining) drawBubble(c, cx, cy, s, t)
+
+        if (now >= captionUntil && captions.isNotEmpty()) showNext()
+        val written = caption?.takeIf { now < captionUntil }
+        if (written != null) {
+            c.save()
+            c.translate(cx - written.width / 2f, cy + s * 0.29f)
+            written.draw(c)
+            c.restore()
+        } else if (focusText.isNotEmpty()) c.drawText(focusText, cx, cy + s * 0.34f, timerPaint)
+
+        // Drawing 90 times a second cost four times as much power as listening, so a resting face gets fewer frames.
+        if (!resting()) postInvalidateOnAnimation() else postInvalidateDelayed(if (isClock()) CLOCK_FRAME_MS else RESTING_FRAME_MS)
+    }
+
+    private fun isClock() = clock > 0.99f
+
+    /** The hour and the minute where the eyes were, and a small sleeping mouth, so it's still Kubo. */
+    private fun drawClock(c: Canvas, cx: Float, cy: Float, s: Float) {
+        val (hour, minute) = clockEyes(LocalTime.now(), DateFormat.is24HourFormat(context))
+        clockPaint.alpha = (200 * clock).toInt()
+        val base = cy - s * 0.06f - (clockPaint.ascent() + clockPaint.descent()) / 2
+        c.drawText(hour, cx - s * 0.23f, base, clockPaint)
+        c.drawText(minute, cx + s * 0.23f, base, clockPaint)
+        mouthPaint.alpha = (130 * clock).toInt()
+        mouthPaint.strokeWidth = s * 0.02f
+        c.drawLine(cx - s * 0.025f, cy + s * 0.2f, cx + s * 0.025f, cy + s * 0.2f, mouthPaint)
+    }
+
+    private fun drawFace(c: Canvas, cx: Float, cy: Float, s: Float, t: Float, now: Long, dim: Float) {
         val ew = s * 0.2f * (if (mood == Mood.SURPRISED) 1.1f else 1f)
         val lids = blinkFactor(now)
         val pulse = if (mood == Mood.FOCUSED) sin(t * 0.8f) else sin(t * 1.6f)
@@ -347,6 +398,7 @@ class FaceView(context: Context) : View(context) {
         val eyeAlpha = (255 * dim).toInt()
         eyePaint.alpha = eyeAlpha
         linePaint.alpha = eyeAlpha
+        zPaint.alpha = eyeAlpha
         mouthPaint.alpha = (170 * dim).toInt()
 
         c.save()
@@ -458,19 +510,6 @@ class FaceView(context: Context) : View(context) {
             Mood.NEUTRAL -> c.drawLine(cx - s * 0.045f, my, cx + s * 0.045f, my, mouthPaint)
         }
         c.restore()
-        if (mood == Mood.THINKING && imagining) drawBubble(c, cx, cy, s, t)
-
-        if (now >= captionUntil && captions.isNotEmpty()) showNext()
-        val written = caption?.takeIf { now < captionUntil }
-        if (written != null) {
-            c.save()
-            c.translate(cx - written.width / 2f, cy + s * 0.29f)
-            written.draw(c)
-            c.restore()
-        } else if (focusText.isNotEmpty()) c.drawText(focusText, cx, cy + s * 0.34f, timerPaint)
-
-        // Drawing 90 times a second cost four times as much power as listening, so a resting face gets fewer frames.
-        if (resting()) postInvalidateDelayed(RESTING_FRAME_MS) else postInvalidateOnAnimation()
     }
 
     /** A thought bubble with one picture after another: above the face, or beside it in landscape. */
@@ -504,6 +543,8 @@ class FaceView(context: Context) : View(context) {
         const val PICTURE_S = 1.3f
         val PICTURES = listOf("🐰", "👑", "🐯", "🌙", "🐘", "🏰", "🐒", "⭐")
         const val RESTING_FRAME_MS = 33L // about 30 a second
+        const val CLOCK_FRAME_MS = 250L
+        const val CLOCK_AFTER_MS = 3000L
         const val TWO_FINGER_TAP_MS = 400L
     }
 }

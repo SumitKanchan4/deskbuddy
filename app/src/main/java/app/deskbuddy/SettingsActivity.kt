@@ -455,7 +455,9 @@ class SettingsActivity : Activity() {
         status.text = "$BUDDY_NAME lives in two places, and these settings are for both:\n" +
             "• The app: open DeskBuddy and play, on the charger or off it.\n" +
             "• The screen saver: $BUDDY_NAME keeps you company while the phone charges. Choose DeskBuddy in screen saver settings, " +
-            "and set it to start while charging.\n\n" +
+            "and set it to start while charging.\n" +
+            "• The clock: in a dark room on the charger, $BUDDY_NAME's eyes turn into the time. On a Pixel, Android puts its own clock there instead, until you " +
+            "turn off Low light mode at the bottom of the screen saver settings.\n\n" +
             "Playing with $BUDDY_NAME:\n" +
             "• Tap: a smile\n" +
             "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “start a ten minute timer”, “stop the timer”, “what time is it?” or " +

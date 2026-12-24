@@ -6,9 +6,6 @@ import java.time.LocalDateTime
 /** The two times a day when Kubo offers a brief, once each. */
 enum class Brief { MORNING, EVENING }
 
-// shortcut: a guess, about a dim lamp; set it from the "someone's here" lines in the log after a few mornings.
-private const val LIT_LUX = 10f
-
 /** The brief to offer when someone is there at [hour]. The morning one waits for a lit room; null [lux] means the phone can't tell. */
 fun briefToOffer(hour: Int, lux: Float?): Brief? = when {
     isMorning(hour) -> Brief.MORNING.takeIf { lux == null || lux >= LIT_LUX }

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalTime
 
 class MoodTest {
     private val afternoon = Signals(hour = 14)
@@ -110,5 +111,25 @@ class MoodTest {
         assertTrue(!canSpeak(s) && !canPlay(s) && !canTalkFirst(s) && !canAnnounce(s) && !canWait(s))
         assertTrue(canListen(s)) // a double-tap still works, and gets a written answer
         assertTrue(canWait(afternoon) && !canWait(afternoon.copy(inCall = true)))
+    }
+
+    @Test
+    fun knowsWhenTheRoomIsDark() {
+        val d = Darkness()
+        assertTrue(!d.check(0f, 0) && !d.check(0f, 9_000) && d.check(0f, 10_000))
+        assertTrue("its own light doesn't end it", d.check(6f, 11_000))
+        assertTrue("a lamp does", !d.check(40f, 12_000) && !d.check(6f, 60_000))
+        assertTrue("a hand over the phone is too short", !d.check(0f, 61_000) && !d.check(40f, 65_000) && !d.check(0f, 72_000))
+        assertTrue("no sensor", !Darkness().check(null, 0) && !Darkness().check(null, 99_000))
+    }
+
+    @Test
+    fun isAClockOnlyInTheDarkOnTheCharger() {
+        val s = afternoon.copy(dark = true, charging = true)
+        assertTrue(s.asClock && !s.copy(charging = false).asClock && !s.copy(dark = false).asClock)
+        assertTrue("no jokes or funny faces then, but it answers", !canPlay(s) && !canTalkFirst(s) && canSpeak(s) && canWait(s))
+        assertEquals("9" to "05", clockEyes(LocalTime.of(21, 5), hours24 = false))
+        assertEquals("12" to "00", clockEyes(LocalTime.of(0, 0), hours24 = false))
+        assertEquals("00" to "30", clockEyes(LocalTime.of(0, 30), hours24 = true))
     }
 }
