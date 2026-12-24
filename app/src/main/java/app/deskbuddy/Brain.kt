@@ -35,6 +35,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
     private var engine: Engine? = null
     private var start: Conversation? = null // has read the instructions and nothing else; every new talk gets a copy
     private var talk: Conversation? = null // the same, plus the last exchanges
+    private var lastTwo = emptyList<Pair<String, String>>() // of those, for when it has to start over
 
     @Volatile private var thinking: Conversation? = null
 
@@ -55,17 +56,20 @@ class Brain(context: Context, private val language: BuddyLanguage) {
             val e = Engine(EngineConfig(model.path, Backend.CPU(), maxNumTokens = MAX_TOKENS, cacheDir = cache.path))
             engine = e
             e.initialize()
-            start = e.createConversation(ConversationConfig(
-                systemInstruction = Contents.of(instructions(language)),
-                initialMessages = examples(language).flatMap { (q, a) -> listOf(Message.user(fenced(q)), Message.model(a)) },
-                samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.7, seed = Random.nextInt(1, Int.MAX_VALUE)),
-                prefillPrefaceOnInit = true, // reading the instructions takes a second, so not while you wait
-            ))
+            start = conversation(e, emptyList())
             Log.i(TAG, "Gemma ready in ${SystemClock.elapsedRealtime() - t0} ms, instructions take ${start?.getTokenCount()} of $MAX_TOKENS tokens")
         } catch (t: Throwable) {
             Log.e(TAG, "Gemma failed to load", t)
         }
     }
+
+    /** One that has read the instructions, the examples and what was [said] before. */
+    private fun conversation(e: Engine, said: List<Pair<String, String>>) = e.createConversation(ConversationConfig(
+        systemInstruction = Contents.of(instructions(language)),
+        initialMessages = (examples(language) + said).flatMap { (q, a) -> listOf(Message.user(fenced(q)), Message.model(a)) },
+        samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.7, seed = Random.nextInt(1, Int.MAX_VALUE)),
+        prefillPrefaceOnInit = true, // reading the instructions takes a second, so not while you wait
+    ))
 
     /** Answers what was [heard]; null if there is no answer, or none fit to say. Not called after [stop] or a newer question. */
     fun ask(heard: String, onReply: (String?) -> Unit) {
@@ -80,6 +84,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
                 main.postDelayed(forget, FORGET_MS)
                 onReply(reply)
             }
+            try { makeRoom() } catch (e: Exception) { Log.w(TAG, "couldn't shorten the talk", e); endTalk() }
         }
     }
 
@@ -88,8 +93,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         val t0 = SystemClock.elapsedRealtime()
         val story = wantsStory(heard)
         val maxReply = if (story) MAX_STORY_TOKENS else MAX_REPLY_TOKENS
-        // A talk that has grown too long starts over, because the instructions must never fall out.
-        if ((talk?.getTokenCount() ?: 0) + QUESTION_TOKENS + maxReply > MAX_TOKENS) endTalk()
+        if (!roomFor(maxReply)) endTalk() // the instructions must never fall out
         val goesOn = talk != null
         val chat = (talk ?: start ?: return null).clone() // a copy, so a thought cut off in the middle isn't remembered
         var kept = false
@@ -106,8 +110,10 @@ class Brain(context: Context, private val language: BuddyLanguage) {
             } finally { thinking = null }
             val reply = if (story) stageStory(raw, language) else checkReply(raw, language)
             if (reply != null && !story && t == turn) { // a story is too long to remember
+                val said = (lastTwo + (heard to reply)).takeLast(2)
                 endTalk()
                 talk = chat
+                lastTwo = said
                 kept = true
             }
             Log.i(TAG, "thought for ${SystemClock.elapsedRealtime() - t0} ms, ${if (goesOn) "going on" else "afresh"}, ${chat.getTokenCount()} of $MAX_TOKENS tokens" +
@@ -117,9 +123,22 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         } finally { if (!kept) chat.close() }
     }
 
+    private fun roomFor(reply: Int) = (talk?.getTokenCount() ?: 0) + QUESTION_TOKENS + reply <= MAX_TOKENS
+
+    /** Starts a talk that has grown too long over with its end. Takes about five seconds, so it's done while Kubo speaks. */
+    private fun makeRoom() {
+        if (roomFor(MAX_REPLY_TOKENS)) return
+        val said = lastTwo
+        endTalk()
+        talk = conversation(engine ?: return, said)
+        lastTwo = said
+        Log.i(TAG, "talk shortened to ${talk?.getTokenCount()} tokens")
+    }
+
     private fun endTalk() {
         talk?.close()
         talk = null
+        lastTwo = emptyList()
     }
 
     /** Gives up on the question, if there is one. */
@@ -144,7 +163,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
     companion object {
         private const val TAG = "DeskBuddyBrain"
         private const val MAX_TOKENS = 1024 // the instructions and a few questions and replies
-        private const val QUESTION_TOKENS = 200 // room for the longest question
+        private const val QUESTION_TOKENS = 150 // room for a long question; most take 40
         private const val FORGET_MS = 3 * 60_000L
         private const val MAX_REPLY_TOKENS = 80
         private const val MAX_STORY_TOKENS = 320
