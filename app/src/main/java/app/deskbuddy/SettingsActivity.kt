@@ -31,6 +31,7 @@ class SettingsActivity : Activity() {
     private lateinit var wakeBox: CheckBox
     private lateinit var openBox: CheckBox
     private lateinit var placeButton: Button
+    private lateinit var calendarButton: Button
     private lateinit var newsKeyButton: Button
     private lateinit var storiesButton: Button
     private lateinit var messagesButton: Button
@@ -91,6 +92,11 @@ class SettingsActivity : Activity() {
                 setOnClickListener { explainPlace() }
             }
             addView(placeButton)
+            calendarButton = Button(context).apply {
+                text = "Let $BUDDY_NAME see your calendar"
+                setOnClickListener { explainCalendar() }
+            }
+            addView(calendarButton)
             newsKeyButton = Button(context).apply { setOnClickListener { askNewsKey() } }
             addView(newsKeyButton)
             storiesButton = Button(context).apply {
@@ -203,7 +209,7 @@ class SettingsActivity : Activity() {
                 "“Suno” is Hindi for “listen”. To hear “Suno $BUDDY_NAME”, the microphone stays open the whole time $BUDDY_NAME is on the screen.\n\n" +
                     "• Everything said nearby is turned into text on this phone, only to look for “Suno $BUDDY_NAME”, and " +
                     "forgotten at once. Nothing is recorded, saved or sent anywhere.\n" +
-                    "• It closes during calls, while the phone lies face down, and when $BUDDY_NAME leaves the screen.\n" +
+                    "• It closes during calls and the meetings in your calendar, while the phone lies face down, and when $BUDDY_NAME leaves the screen.\n" +
                     "• Android's green dot stays on all that time, and the phone uses more power.\n\n" +
                     "You can turn it off here at any time."
             )
@@ -240,6 +246,21 @@ class SettingsActivity : Activity() {
                     "deletes its logs after 90 days. Nothing you say, and nothing else about you, is sent."
             )
             .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 2) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun explainCalendar() {
+        AlertDialog.Builder(this)
+            .setTitle("$BUDDY_NAME and your calendar")
+            .setMessage(
+                "With your calendar, $BUDDY_NAME keeps quiet during your meetings and tells you when the next one is.\n\n" +
+                    "• $BUDDY_NAME only reads it, and never adds, changes or deletes anything.\n" +
+                    "• It looks once a minute while it's on the screen, and at nothing further than eight days ahead. Your meetings stay in memory " +
+                    "until $BUDDY_NAME leaves the screen, and are never saved or sent anywhere.\n" +
+                    "• Anyone in the room can ask when your next meeting is. $BUDDY_NAME says what it's called only when the phone is unlocked."
+            )
+            .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), 3) }
             .setNegativeButton("Not now", null)
             .show()
     }
@@ -419,6 +440,8 @@ class SettingsActivity : Activity() {
         openBox.isChecked = Ears.staysOpen(this)
         val knowsPlace = Weather.allowed(this)
         placeButton.visibility = if (knowsPlace) View.GONE else View.VISIBLE
+        val seesCalendar = Meetings.allowed(this)
+        calendarButton.visibility = if (seesCalendar) View.GONE else View.VISIBLE
         val hasNewsKey = News.key(this) != null
         newsKeyButton.text = if (hasNewsKey) "Change or remove your news key" else "Add your news key"
         storiesButton.visibility = if (News.last.isEmpty()) View.GONE else View.VISIBLE
@@ -439,14 +462,15 @@ class SettingsActivity : Activity() {
             "“be quiet”, in English, Hindi or Hinglish" + (if (thinks) ", or just ask something" else "") + "\n" +
             "• Weather: ask “how's the weather?” or “will it rain tomorrow?”\n" +
             "• News: say “aaj ki news sunao” for Hindi news, or “what's the news?” for Indian news in English\n" +
-            "• Going on: after the weather ask “aur kal?”, after the news or a story say “ek aur”\n" +
+            "• Meetings: ask “meri agli meeting kab hai?” or “kal koi meeting hai?”\n" +
+            "• Going on: after the weather or your meetings ask “aur kal?”, after the news or a story say “ek aur”\n" +
             "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes” or “note this, buy milk”, then tap Save on the " +
             "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
             "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
             "• Lay it face down: $BUDDY_NAME hushes\n" +
             "• Two-finger tap: start or stop a 25-minute focus session, then a 5-minute break\n\n" +
-            "$BUDDY_NAME stays quiet during calls and Do Not Disturb. After “be quiet”, talk to $BUDDY_NAME to end the quiet.\n\n" +
+            "$BUDDY_NAME stays quiet during calls, Do Not Disturb and the meetings in your calendar. Ask it something then, and it answers on the screen. After “be quiet”, talk to $BUDDY_NAME to end the quiet.\n\n" +
             "Voice: " + (if (KokoroVoice.installed(this)) "$BUDDY_NAME's own voice, made on this phone.\n"
             else "Android's voice ($BUDDY_NAME's own voice isn't installed).\n") +
             "Listening: " + when {
@@ -458,6 +482,9 @@ class SettingsActivity : Activity() {
             } +
             "Weather: " + (if (knowsPlace) "for your approximate area, from Open-Meteo.com.\n"
             else "off. Use the button below to turn it on. If Android doesn't ask, allow the location in Settings > Apps > DeskBuddy > Permissions.\n") +
+            "Calendar: " + (if (seesCalendar) "$BUDDY_NAME reads your meetings, and keeps quiet during those shorter than eight hours. “Suno $BUDDY_NAME” rests then too, " +
+                "so double-tap instead.\n"
+            else "off. Use the button below to turn it on. If Android doesn't ask, allow the calendar in Settings > Apps > DeskBuddy > Permissions.\n") +
             "News: " + (if (hasNewsKey) "three headlines from Indian publishers through Currents, looked up when you ask.\n"
             else "off. Use the button below to add your own free key.\n") +
             "Messages: " + when {
