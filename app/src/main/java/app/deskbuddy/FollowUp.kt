@@ -3,7 +3,7 @@ package app.deskbuddy
 import java.time.LocalDateTime
 
 /** What Kubo last talked about, if you can go on from there without saying it all again. */
-enum class Topic { WEATHER, NEWS, STORY, WHEN_TO_REMIND, WHAT_TO_NOTE }
+enum class Topic { WEATHER, NEWS, STORY, STARTER, WHEN_TO_REMIND, WHAT_TO_NOTE }
 
 /** The [words] that led to [topic]. */
 data class LastSaid(val topic: Topic, val words: String)
@@ -30,7 +30,7 @@ fun followUp(heard: String, last: LastSaid, now: LocalDateTime): Meant? {
             only(LANGUAGE_TALK) && words.any(LANGUAGE::matches) -> Meant("$t न्यूज")
             else -> null
         }
-        Topic.STORY -> if (only(MORE_TALK) && words.any(MORE::matches)) Meant(last.words) else null
+        Topic.STORY, Topic.STARTER -> if (only(MORE_TALK) && words.any(MORE::matches)) Meant(last.words) else null
         Topic.WHEN_TO_REMIND -> "$heard ${last.words}".takeIf {
             parseReminder(heard, now) == null && (parseReminder(it, now) is Asked.Keep || TIME_TALK.containsMatchIn(t) && words.size <= 6)
         }?.let { Meant(it) }
@@ -38,6 +38,14 @@ fun followUp(heard: String, last: LastSaid, now: LocalDateTime): Meant? {
             else Meant("नोट करो $heard")
     }
 }
+
+/**
+ * Whether [heard] is surely meant for Kubo. When Kubo spoke first nobody called it, so the mic may pick up people talking
+ * to each other, and only what code understands counts.
+ */
+fun surelyForKubo(heard: String, before: LastSaid?, recentMessages: Boolean, now: LocalDateTime) =
+    before != null && followUp(heard, before, now) != null || asksMessages(heard, recentMessages) != null ||
+        parseReminder(heard, now) != null || parseCommand(heard) != null || dangerIn(heard) != null
 
 private const val SMALL = "और|एंड|अच्छा|फिर|तो|भी|का|के|की|लिए|क्या|बताओ|बताइए|बता|दो|दीजिए|सुनाओ|सुनाइए|सुना|प्लीज|टेल|मी"
 private val DAY_TALK = Regex("$SMALL|आज|कल|टुडे|ट[ुू]म[ाॉो]र[ोौ]|कैसा|कैसी|रहेगा|होगा|है|वॉट|वट|व्हाट|अबाउट|हाउ")

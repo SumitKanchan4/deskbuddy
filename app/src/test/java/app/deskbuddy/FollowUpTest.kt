@@ -1,6 +1,7 @@
 package app.deskbuddy
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,5 +49,13 @@ class FollowUpTest {
         assertNull(after(Topic.WHEN_TO_REMIND, "मुझे दवाई की याद दिलाना", "एक जोक सुनाओ"))
         assertEquals(Asked.Keep(Proposal("दूध लाना है", null)), parseReminder(after(Topic.WHAT_TO_NOTE, "नोट करो", "दूध लाना है")!!.words, now))
         for (t in listOf("आज मौसम कैसा है", "चुप हो जाओ", "शाम छह बजे दवाई की याद दिलाना")) assertNull(t, after(Topic.WHAT_TO_NOTE, "नोट करो", t))
+    }
+
+    @Test
+    fun ignoresPeopleTalkingToEachOther() {
+        val joke = LastSaid(Topic.STARTER, "")
+        for (t in listOf("एक और", "और सुनाओ", "आज मौसम कैसा है", "चुप हो जाओ", "मैसेज किसका है")) assertTrue(t, surelyForKubo(t, joke, false, now))
+        assertTrue(surelyForKubo("किसका है", null, true, now) && !surelyForKubo("किसका है", null, false, now))
+        for (t in listOf("खाना बन गया क्या", "कल ऑफिस जाना है", "अरे सुनो इधर आओ", "मम्मी ने बुलाया है")) assertFalse(t, surelyForKubo(t, joke, true, now))
     }
 }
