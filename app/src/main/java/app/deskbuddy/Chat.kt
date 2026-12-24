@@ -227,6 +227,7 @@ fun answerFromCode(text: String, lines: Lines): String? =
 
 /** Things Kubo can't do. Asked for these, Gemma made things up and offered to set an alarm. */
 private val CANNOT = Regex("अलार्म|(उठा|जगा) द[ेो]|वेक मी|(फोन|कॉल) (लगा|मिला|करो|कर द[ेो])|(मैसेज|मेसेज|ईमेल) (भेज|कर|लिख)|सेंड .*(मैसेज|मेसेज|ईमेल)|" +
+    "(म[िी]टिंग|कैलेंडर|अपॉइंटमेंट) .*(जोड|ऐड|एड|बना|शेड्यूल|सेट|बुक|कैंसल|हटा|डिलीट|रख|लगा) ?(कर )?(द[ेो]|करो|कीजिए|ो( |$))|(ऐड|एड|शेड्यूल|सेट|बुक|क्रिएट|कैंसल) .*(म[िी]टिंग|अपॉइंटमेंट)|" +
     "(पैसे|रुपये|रुपए) .*(भेज|ट्रांसफर)|(गाना|गाने|म्यूजिक|संगीत|सॉन्ग) (चला|बजा|लगा|प्ले)|प्ले .*(सॉन्ग|म्यूजिक)")
 
 /** A sum someone asked for; [value] is null when it's clearly a sum but not one Kubo can work out. */

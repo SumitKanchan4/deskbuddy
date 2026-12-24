@@ -3,7 +3,7 @@ package app.deskbuddy
 import java.time.LocalDateTime
 
 /** What Kubo last talked about, if you can go on from there without saying it all again. */
-enum class Topic { WEATHER, NEWS, STORY, STARTER, WHEN_TO_REMIND, WHAT_TO_NOTE }
+enum class Topic { WEATHER, MEETINGS, NEWS, STORY, STARTER, WHEN_TO_REMIND, WHAT_TO_NOTE }
 
 /** The [words] that led to [topic]. */
 data class LastSaid(val topic: Topic, val words: String)
@@ -25,6 +25,7 @@ fun followUp(heard: String, last: LastSaid, now: LocalDateTime): Meant? {
             words.any { it == "आज" || it == "टुडे" } -> Meant(if (asksFog(last.words)) "आज कोहरा होगा क्या" else "आज का मौसम कैसा है")
             else -> null
         }
+        Topic.MEETINGS -> if (!only(DAY_TALK)) null else dayNamed(words, now.toLocalDate())?.let { Meant("${words.first { w -> dayNamed(listOf(w), now.toLocalDate()) != null }} की मीटिंग बताओ") }
         Topic.NEWS -> when {
             only(MORE_TALK) && words.any(MORE::matches) -> Meant(last.words, more = true)
             only(LANGUAGE_TALK) && words.any(LANGUAGE::matches) -> Meant("$t न्यूज")

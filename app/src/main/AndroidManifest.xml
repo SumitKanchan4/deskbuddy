@@ -13,6 +13,9 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.network" android:required="false" />
 
+    <!-- To stay quiet in your meetings and tell you the next one. Only reads, and asked for only after the explanation in SettingsActivity. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
     <!-- Only for the reminders you save: to show them when Kubo isn't on the screen, on time (you grant that in Android's settings), and after a restart. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />

@@ -102,4 +102,13 @@ class MoodTest {
         assertEquals("0:00", clockText(0))
         assertEquals("4:05", clockText(245_000))
     }
+
+    @Test
+    fun keepsQuietInMeetings() {
+        val s = afternoon.copy(meeting = true)
+        assertEquals(Mood.QUIET, baseMood(s))
+        assertTrue(!canSpeak(s) && !canPlay(s) && !canTalkFirst(s) && !canAnnounce(s) && !canWait(s))
+        assertTrue(canListen(s)) // a double-tap still works, and gets a written answer
+        assertTrue(canWait(afternoon) && !canWait(afternoon.copy(inCall = true)))
+    }
 }

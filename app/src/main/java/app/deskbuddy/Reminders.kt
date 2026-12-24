@@ -1,6 +1,7 @@
 package app.deskbuddy
 
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.TemporalAdjusters
@@ -204,6 +205,12 @@ private fun amountBefore(words: List<String>, unit: Int): Pair<Int, Int>? {
         "पौने" -> n * size - size / 4 to from - 1
         else -> if (words.getOrNull(from - 1)?.let { NUMBERS[it] } != null && words[from - 1] !in AT) null else n * size to from // "एक सौ बीस"
     }
+}
+
+/** The day [words], as [plain] spells them, name for something to come: "कल", "सोमवार", "टुडे"; null if none. */
+internal fun dayNamed(words: List<String>, today: LocalDate): LocalDate? = words.firstNotNullOfOrNull { word ->
+    DAYS[word]?.let { today.plusDays(it.toLong()) }
+        ?: WEEKDAYS.entries.firstOrNull { word.startsWith(it.key) }?.let { today.with(TemporalAdjusters.next(it.value)) }
 }
 
 private fun isUnit(word: String) = UNITS.any(word::startsWith)

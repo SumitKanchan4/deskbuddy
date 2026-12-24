@@ -47,6 +47,8 @@ data class Signals(
     val focus: FocusPhase = FocusPhase.IDLE,
     /** Asked to be quiet, until you talk to Kubo again. */
     val hushed: Boolean = false,
+    /** One of your meetings is on. */
+    val meeting: Boolean = false,
 )
 
 const val LOW_BATTERY_PCT = 20
@@ -56,20 +58,20 @@ fun isNight(hour: Int) = hour >= 22 || hour < 5
 
 /**
  * Kubo's resting mood, before any touch reaction. Earlier rules win:
- * calls and face down hush Kubo, focus comes next, then tiredness, then Do Not Disturb or being told to hush, then the time of day.
+ * calls and face down hush Kubo, focus comes next, then tiredness, then Do Not Disturb, a meeting or being told to hush, then the time of day.
  */
 fun baseMood(s: Signals): Mood = when {
     s.inCall || s.faceDown -> Mood.QUIET
     s.focus == FocusPhase.FOCUS -> Mood.FOCUSED
     s.focus == FocusPhase.BREAK -> Mood.CHEERFUL
     isNight(s.hour) || s.batteryPct <= LOW_BATTERY_PCT -> Mood.SLEEPY
-    s.dnd || s.hushed -> Mood.QUIET
+    s.dnd || s.meeting || s.hushed -> Mood.QUIET
     isMorning(s.hour) -> Mood.CHEERFUL
     else -> Mood.NEUTRAL
 }
 
-/** Kubo never talks over a call, during Do Not Disturb, while face down, or after being told to hush. */
-fun canSpeak(s: Signals) = !s.inCall && !s.dnd && !s.faceDown && !s.hushed
+/** Kubo never talks over a call, during Do Not Disturb or a meeting, while face down, or after being told to hush. */
+fun canSpeak(s: Signals) = !s.inCall && !s.dnd && !s.meeting && !s.faceDown && !s.hushed
 
 /** Left alone, Kubo keeps itself busy, but not while it's tired or has to stay quiet, or while you focus. */
 fun canPlay(s: Signals) = canSpeak(s) && s.focus == FocusPhase.IDLE && baseMood(s) != Mood.SLEEPY
@@ -82,6 +84,9 @@ fun canAnnounce(s: Signals) = canSpeak(s) && s.hour >= 8 && !isNight(s.hour)
 
 /** The mic stays shut during calls and while the phone lies face down. */
 fun canListen(s: Signals) = !s.inCall && !s.faceDown
+
+/** Waiting for "Suno Kubo" would write down a whole meeting, so there it takes a double-tap. */
+fun canWait(s: Signals) = canListen(s) && !s.meeting
 
 enum class FocusPhase { IDLE, FOCUS, BREAK }
 

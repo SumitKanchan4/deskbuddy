@@ -22,6 +22,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlin.random.Random
@@ -66,6 +67,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var lastSaid: LastSaid? = null // what you can go on from without saying it all again
     private var lastSaidAt = 0L
     private var nextAntic = 0L
+    private var meetings = emptyList<Meeting>()
+    private var meetingsAt = 0L // when they were last read, 0 for never
     private val wrote = ArrayList<String?>() // the apps of important messages Kubo hasn't told you about yet
 
     private val receiver = object : BroadcastReceiver() {
@@ -81,6 +84,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
 
     private val tick = object : Runnable {
         override fun run() {
+            watchMeetings()
             refreshFocus(announce = true)
             remindIfDue()
             listenOn()
@@ -173,6 +177,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         started = false
         wrote.clear()
         lastSaid = null
+        meetings = emptyList()
+        meetingsAt = 0
         invite = Invite.NONE
         if (onScreen === this) onScreen = null
         handler.removeCallbacks(tick)
@@ -221,6 +227,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             stopListening()
             stopThinking()
         }
+        if (waiting && !canWait(new)) stopListening()
         if (old.faceDown != new.faceDown) dim(new.faceDown)
     }
 
@@ -277,7 +284,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     /** Opens the mic for "Suno Kubo" if that's turned on. Called every second, so it goes on after anything that stopped it. */
     private fun waitForWakePhrase() {
         val ears = ears ?: return
-        if (!wakePhrase || listening || waiting || face.thinking || !canListen(signals) || voice?.busy() == true) return
+        if (!wakePhrase || listening || waiting || face.thinking || !canWait(signals) || voice?.busy() == true) return
         waiting = true
         ears.listen(wakeFirst = true, onOpen = {
             Log.i(TAG, "heard the wake phrase")
@@ -326,6 +333,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private fun act(text: String, more: Boolean) {
         parseReminder(text, LocalDateTime.now())?.let { return remember(it, text) }
         asksMessages(text, Messages.recent().isNotEmpty())?.let { return tellMore(it) }
+        asksMeetings(text, LocalDate.now())?.let { return tellMeetings(it, text) }
         val command = parseCommand(text)
         Log.i(TAG, "command $command" + if (BuildConfig.DEBUG) " from \"$text\"" else "") // your words only in debug builds
         if (command in setOf(Command.FOCUS_START, Command.FOCUS_STOP, Command.HUSH)) invite = Invite.NONE
@@ -358,7 +366,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         }
     }
 
-    /** Thinks while [ask] gets something from the internet, then does [onFound] or says what's missing. */
+    /** Thinks while [ask] looks something up, then does [onFound] or says what's missing. */
     private fun <T> lookUp(ask: ((Result<T>) -> Unit) -> Unit, onFound: (T) -> Unit) {
         val mine = ++lookup
         face.imagining = false
@@ -368,7 +376,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             face.thinking = false
             result.onSuccess(onFound)
                 .onFailure {
-                    answer(when (it) { is Weather.NoPlace -> lines.whereAmI; is News.NoKey -> lines.noNewsKey; else -> lines.noInternet })
+                    answer(when (it) { is Weather.NoPlace -> lines.whereAmI; is News.NoKey -> lines.noNewsKey; is Meetings.CannotSee -> lines.noCalendar; else -> lines.noInternet })
                 }
         }
     }
@@ -458,6 +466,27 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
                 face.show(text)
                 say(text, keep = false)
             }
+        }
+    }
+
+    /** Looks into the calendar once a minute, and keeps quiet while a meeting is on. */
+    private fun watchMeetings() {
+        val now = SystemClock.uptimeMillis()
+        if (Meetings.allowed(context) && (meetingsAt == 0L || now - meetingsAt >= 60_000)) {
+            meetingsAt = now
+            Meetings.ask(context) { if (started) meetings = it.getOrDefault(emptyList()) }
+        }
+        update { copy(meeting = inMeeting(meetings, LocalDateTime.now())) }
+    }
+
+    private fun tellMeetings(ask: MeetingAsk, text: String) {
+        Log.i(TAG, "asked about meetings")
+        goOnFrom(Topic.MEETINGS, text)
+        lookUp({ Meetings.ask(context, it) }) {
+            val unlocked = !context.getSystemService(KeyguardManager::class.java).isDeviceLocked
+            val line = meetingLine(it, ask, names = unlocked, LocalDateTime.now(), language)
+            face.show(line)
+            answer(line, keep = false)
         }
     }
 

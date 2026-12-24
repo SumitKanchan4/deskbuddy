@@ -54,6 +54,8 @@ class Lines(
     val whereAmI: String,
     /** Asked for the news without a working key for it. */
     val noNewsKey: String,
+    /** Asked about meetings without the permission for the calendar. */
+    val noCalendar: String,
     /** The weather and the news need the internet, and there is none. */
     val noInternet: String,
     /** Alarms, calls and so on. */
@@ -138,7 +140,7 @@ class Lines(
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
         listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear,
-            whereAmI, noNewsKey, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings, noMessages, noMoreNews, unlockFirst)
+            whereAmI, noNewsKey, noCalendar, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings, noMessages, noMoreNews, unlockFirst)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -163,6 +165,7 @@ class Lines(
             cannotHear = "अभी मेरे कान बंद हैं। ऐप की सेटिंग में माइक चालू कर दीजिए।",
             whereAmI = "मौसम के लिए मुझे आपका इलाका पता होना चाहिए। ऐप की सेटिंग में, और फ़ोन में, लोकेशन चालू कर दीजिए।",
             noNewsKey = "ख़बरों के लिए ऐप की सेटिंग में अपनी सही न्यूज़ की डाल दीजिए।",
+            noCalendar = "मीटिंग देखने के लिए ऐप की सेटिंग में कैलेंडर चालू कर दीजिए।",
             noInternet = "अभी इंटरनेट नहीं मिल रहा। थोड़ी देर बाद पूछिएगा।",
             cannotDo = "माफ़ कीजिए, यह मेरे बस में नहीं है। समय, मौसम, ख़बरें, ध्यान का टाइमर, कुछ याद दिलाना या गपशप, इनके लिए हाज़िर हूँ मैं।",
             storyComing = "अच्छा, एक कहानी सोचने दीजिए।",
@@ -214,6 +217,7 @@ class Lines(
             cannotHear = "अभी मेरे कान बंद हैं। App की settings में mic on कर दीजिए।",
             whereAmI = "मौसम के लिए मुझे आपका area पता होना चाहिए। App की settings में, और phone में, location on कर दीजिए।",
             noNewsKey = "News के लिए app की settings में अपनी सही news key डाल दीजिए।",
+            noCalendar = "Meeting देखने के लिए app की settings में calendar on कर दीजिए।",
             noInternet = "अभी internet नहीं मिल रहा। थोड़ी देर बाद पूछिएगा।",
             cannotDo = "Sorry, यह मेरे बस में नहीं है। Time, मौसम, news, focus timer, reminder या गपशप, इनके लिए हाज़िर हूँ मैं।",
             storyComing = "अच्छा, एक कहानी सोचने दीजिए।",
@@ -266,6 +270,7 @@ class Lines(
             cannotHear = "I can't hear you yet. Turn on the mic in the app settings.",
             whereAmI = "I need to know your area for the weather. Please turn on location in the app settings, and on your phone.",
             noNewsKey = "For the news, I need a working news key. Please add it in the app settings.",
+            noCalendar = "To see your meetings, I need your calendar. Please turn it on in the app settings.",
             noInternet = "I can't reach the internet right now. Please ask me again in a while.",
             cannotDo = "Sorry, I can't do that. I can tell the time, the weather and the news, run a focus timer, remind you of things, or chat.",
             storyComing = "Okay, let me think of a story.",
