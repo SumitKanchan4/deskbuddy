@@ -22,9 +22,11 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import kotlin.random.Random
 
 /**
@@ -69,6 +71,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var nextAntic = 0L
     private var meetings = emptyList<Meeting>()
     private var meetingsAt = 0L // when they were last read, 0 for never
+    private var lux: Float? = null // how bright the room is, if the phone can tell
+    private var hereAt: Long? = null // when you last touched, lifted or talked to Kubo
     private val wrote = ArrayList<String?>() // the apps of important messages Kubo hasn't told you about yet
 
     private val receiver = object : BroadcastReceiver() {
@@ -93,6 +97,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             if (busy) lastSaidAt = SystemClock.uptimeMillis() // the time to go on starts when Kubo has finished
             // In the app the screen may go dark when you leave Kubo alone, but not in the middle of something.
             if (!busy) tellOfMessages()
+            if (!busy) offerBrief()
             face.keepScreenOn = busy || signals.focus != FocusPhase.IDLE
             if (busy || serious || !canPlay(signals)) touched() else keepCompany()
             handler.postDelayed(this, 1000)
@@ -102,7 +107,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private val face = FaceView(context).apply {
         onFocusToggle = ::toggleFocus
         onTalk = ::toggleTalk
-        onTouched = ::touched
+        onTouched = { touched(); here() }
         hearingLevel = { ears?.level ?: 0f }
         voiceLevel = { voice?.level() ?: 0f }
         voiceMood = { voice?.mood() }
@@ -131,6 +136,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         audio.addOnModeChangedListener(context.mainExecutor, modeListener)
         sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             ?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        sensors.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
 
         val startedAt = focusStartedAt()
         lastPhase = focusPhase(startedAt, System.currentTimeMillis(), focusMs())
@@ -139,6 +145,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             copy(batteryPct = batteryPct(battery), inCall = isCallMode(audio.mode), dnd = isDnd(), focus = lastPhase)
         }
         touched()
+        here() // you opened the app, or put the phone on its charger
         handler.post(tick)
 
         // Settings apply from the next start.
@@ -200,14 +207,20 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
 
     override fun onSensorChanged(event: SensorEvent) {
         val v = event.values
+        if (event.sensor.type == Sensor.TYPE_LIGHT) {
+            lux = v[0]
+            return
+        }
         when (motion.onSample(v[0], v[1], v[2], event.timestamp / 1_000_000)) {
             MotionDetector.Event.SHAKE -> {
                 Log.i(TAG, "shake")
+                here()
                 face.react(Mood.DIZZY, 2500)
                 lastShake = lines.shake(lastShake) { Random.nextInt(it) }.also(::say)
             }
             MotionDetector.Event.FACE_DOWN -> update { copy(faceDown = true) }
             MotionDetector.Event.FACE_UP -> update { copy(faceDown = false) }
+            MotionDetector.Event.LIFTED -> here()
             null -> Unit
         }
     }
@@ -288,6 +301,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         waiting = true
         ears.listen(wakeFirst = true, onOpen = {
             Log.i(TAG, "heard the wake phrase")
+            here()
             waiting = false
             listening = true
             inARow = 0
@@ -318,6 +332,10 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         serious = danger != null
         if (danger != null) invite = Invite.NONE
         danger?.let { return answer(if (it == Danger.EMERGENCY) lines.emergency else lines.selfHarm) }
+        if (before?.topic == Topic.BRIEF && saysNo(text)) {
+            invite = Invite.NONE
+            return face.react(Mood.HAPPY, 1500)
+        }
         val meant = before?.let { followUp(text, it, LocalDateTime.now()) }
         if (meant != null) Log.i(TAG, "goes on from ${before.topic}")
         if (meant != null && before.topic == Topic.STARTER) return tellStarter()
@@ -333,6 +351,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private fun act(text: String, more: Boolean) {
         parseReminder(text, LocalDateTime.now())?.let { return remember(it, text) }
         asksMessages(text, Messages.recent().isNotEmpty())?.let { return tellMore(it) }
+        asksBrief(text, LocalDateTime.now())?.let { return tellBrief(it) }
         asksMeetings(text, LocalDate.now())?.let { return tellMeetings(it, text) }
         val command = parseCommand(text)
         Log.i(TAG, "command $command" + if (BuildConfig.DEBUG) " from \"$text\"" else "") // your words only in debug builds
@@ -477,6 +496,69 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             Meetings.ask(context) { if (started) meetings = it.getOrDefault(emptyList()) }
         }
         update { copy(meeting = inMeeting(meetings, LocalDateTime.now())) }
+    }
+
+    /** Someone is with Kubo now. */
+    private fun here() {
+        hereAt = SystemClock.uptimeMillis()
+        Log.i(TAG, "someone's here, the room has $lux lux")
+    }
+
+    /** Asks once in the morning and once in the evening whether you'd like your brief, while you're there. Called every second. */
+    private fun offerBrief() {
+        val at = hereAt ?: return
+        if (SystemClock.uptimeMillis() - at > HERE_MS) return
+        val brief = briefToOffer(signals.hour, lux) ?: return
+        val store = context.getSharedPreferences("briefs", Context.MODE_PRIVATE)
+        val today = LocalDate.now().toEpochDay()
+        if (store.getLong(brief.name, 0) == today || serious || !canSpeak(signals) || signals.focus != FocusPhase.IDLE || audio.isMusicActive ||
+            invite != Invite.NONE || voice == null || voice?.busy() == true) return
+        store.edit().putLong(brief.name, today).apply()
+        Log.i(TAG, "offers the $brief brief")
+        goOnFrom(Topic.BRIEF, if (brief == Brief.MORNING) "आज का ब्रीफ" else "कल का ब्रीफ")
+        val text = lines.offerBrief(brief)
+        invite = Invite.SPOKE_FIRST
+        face.react(Mood.HAPPY, 3000)
+        face.show(text)
+        say(text)
+    }
+
+    /** What a brief is made of. Anything you haven't turned on fails, and is left out. */
+    private class Found(var weather: Result<Forecast>? = null, var meetings: Result<List<Meeting>>? = null, var news: Result<List<Story>>? = null)
+
+    /** The weather, meetings and reminders of [day], and for today the news. Put together in code, so Gemma can't get any of it wrong. */
+    private fun tellBrief(day: LocalDate) {
+        val tomorrow = day != LocalDate.now()
+        Log.i(TAG, "tells a brief")
+        briefToOffer(signals.hour, null)?.let { // no need to offer it any more
+            context.getSharedPreferences("briefs", Context.MODE_PRIVATE).edit().putLong(it.name, LocalDate.now().toEpochDay()).apply()
+        }
+        lookUp<Found>({ done ->
+            val found = Found()
+            var left = if (tomorrow) 2 else 3
+            fun one() { if (--left == 0) done(Result.success(found)) }
+            Weather.ask(context) { found.weather = it; one() }
+            Meetings.ask(context) { found.meetings = it; one() }
+            if (!tomorrow) News.ask(context, language == BuddyLanguage.ENGLISH, more = false) { found.news = it; one() }
+        }) { found ->
+            val now = LocalDateTime.now()
+            val unlocked = !context.getSystemService(KeyguardManager::class.java).isDeviceLocked
+            val reminders = KeptItems.all(context).mapNotNull { kept -> kept.at?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) to kept.text } }
+            val stories = found.news?.getOrNull().orEmpty()
+            val offline = found.weather?.exceptionOrNull().let { it != null && it !is Weather.NoPlace } || found.news?.exceptionOrNull().let { it != null && it !is News.NoKey }
+            val parts = listOfNotNull(
+                found.weather?.getOrNull()?.let { weatherLine(it, tomorrow, language) },
+                found.meetings?.getOrNull()?.let { meetingLine(it, MeetingAsk(day, name = false), unlocked, now, language) },
+                remindersLine(reminders, day, unlocked, now, language),
+                if (offline) lines.noInternet else null,
+                if (stories.isEmpty()) null else newsText(stories, language),
+            )
+            if (parts.isEmpty()) return@lookUp answer(lines.emptyBrief)
+            if (stories.isNotEmpty()) goOnFrom(Topic.NEWS, "न्यूज") // "और सुनाओ" goes on with the headlines
+            val text = parts.joinToString(PAUSE)
+            face.show(text)
+            answer(text, keep = false)
+        }
     }
 
     private fun tellMeetings(ask: MeetingAsk, text: String) {
@@ -657,6 +739,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         private const val TALK_FIRST_MS = 30 * 60_000L
         private const val IN_A_ROW_MAX = 8
         private const val GO_ON_MS = 2 * 60_000L
+        private const val HERE_MS = 60_000L
         private const val CARD_MS = 60_000L // an unsaved card doesn't stay up all night
         private val CALL_MODES = setOf(
             AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION,

@@ -3,12 +3,13 @@ package app.deskbuddy
 import kotlin.math.abs
 
 /**
- * Turns accelerometer samples (m/s², time in ms) into shake and face-down events.
+ * Turns accelerometer samples (m/s², time in ms) into shake, face-down and lifted events.
  * Shake: in the last half second, at least 3 of every 4 samples are well above gravity.
+ * Lifted: it lay still for 3 seconds, and now gravity pulls from another side.
  */
 class MotionDetector {
 
-    enum class Event { SHAKE, FACE_DOWN, FACE_UP }
+    enum class Event { SHAKE, FACE_DOWN, FACE_UP, LIFTED }
 
     var faceDown = false
         private set
@@ -19,8 +20,13 @@ class MotionDetector {
     private var lastShake = Long.MIN_VALUE / 2
     private var downSince = -1L
     private var upSince = -1L
+    private var last = Triple(0f, 0f, 0f) // how it lies, since [lastSince]
+    private var lastSince = -1L
+    private var rest: Triple<Float, Float, Float>? = null // how it lay still
+    private var movedSince = -1L
 
     fun onSample(x: Float, y: Float, z: Float, t: Long): Event? {
+        val lifted = isLifted(Triple(x, y, z), t)
         val isStrong = x * x + y * y + z * z > SHAKE_ACCEL * SHAKE_ACCEL
         times.addLast(t)
         strong.addLast(isStrong)
@@ -58,7 +64,27 @@ class MotionDetector {
                 return Event.FACE_UP
             }
         }
-        return null
+        return if (lifted) Event.LIFTED else null
+    }
+
+    private fun isLifted(now: Triple<Float, Float, Float>, t: Long): Boolean {
+        if (lastSince < 0 || !near(now, last, STILL)) {
+            last = now
+            lastSince = t
+        } else if (t - lastSince >= REST_MS) rest = last
+        if (rest?.let { near(now, it, TILTED) } != false) movedSince = -1
+        else if (movedSince < 0) movedSince = t
+        else if (t - movedSince >= LIFTED_MS) { // a knock on the desk is over sooner
+            rest = null
+            movedSince = -1
+            return true
+        }
+        return false
+    }
+
+    private fun near(a: Triple<Float, Float, Float>, b: Triple<Float, Float, Float>, limit: Float): Boolean {
+        val (x, y, z) = Triple(a.first - b.first, a.second - b.second, a.third - b.third)
+        return x * x + y * y + z * z < limit * limit
     }
 
     private companion object {
@@ -70,5 +96,9 @@ class MotionDetector {
         const val UP_Z = 5f
         const val FACE_DOWN_MS = 800L
         const val FACE_UP_MS = 300L
+        const val STILL = 1f
+        const val REST_MS = 3000L
+        const val TILTED = 3f // about 18 degrees
+        const val LIFTED_MS = 300L
     }
 }
