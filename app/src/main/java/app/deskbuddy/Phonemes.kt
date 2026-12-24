@@ -1,5 +1,7 @@
 package app.deskbuddy
 
+import java.text.Normalizer
+
 /*
  * Text preparation for Kubo's Kokoro voice. The engine's own front end only reads whole words from its
  * dictionary and silently skips everything else, so DeskBuddy turns text into phonemes itself:
@@ -68,10 +70,11 @@ fun normalizeForSpeech(text: String): String {
         val stop = if (m.value.endsWith(".") && (after.isBlank() || Regex("^\\s+[A-Z]").containsMatchIn(after))) "." else ""
         numberToWords(h) + minutes + (if (half.isEmpty()) "" else " ${half.uppercase()}M") + stop // AM/PM are spelled out
     }
-    t = Regex("([₹$])\\s?($NUM)").replace(t) { m ->
+    t = Regex("([₹$])\\s?($NUM)(?:\\s?-?(crores?|cr|lakhs?|million|billion|trillion|bn|करो\\S+|लाख)(?![\\p{L}\\p{M}]))?").replace(t) { m ->
         val amount = m.groupValues[2]
         val unit = if (m.groupValues[1] == "₹") "rupee" else "dollar"
-        decimalWords(amount) + " " + unit + if (amount == "1") "" else "s"
+        val scale = when (val s = m.groupValues[3]) { "" -> ""; "cr" -> " crore"; "bn" -> " billion"; else -> " $s" } // "₹5 crore" is five crore rupees
+        decimalWords(amount) + scale + " " + unit + if (amount == "1" && scale.isEmpty()) "" else "s"
     }
     t = Regex("(-?$NUM)\\s?°\\s?([CF](?![a-zA-Z]))?").replace(t) { m ->
         val scale = when (m.groupValues[2]) { "C" -> " Celsius"; "F" -> " Fahrenheit"; else -> "" }
@@ -196,7 +199,7 @@ class Phonemizer(
 
     /** Phonemes for one word, never empty. */
     fun word(raw: String): String {
-        val w = raw.trim('\'')
+        val w = Normalizer.normalize(raw.trim('\''), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "") // "Pogačar" as "Pogacar"
         val lower = w.lowercase()
         // Short all-caps words are initials: AM, TV, OK. Longer ones (NASA) are read as words when known.
         if (w.length in 2..3 && w.all { it.isUpperCase() }) return spell(lower)

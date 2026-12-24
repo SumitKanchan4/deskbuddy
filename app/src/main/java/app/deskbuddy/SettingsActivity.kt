@@ -9,9 +9,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
@@ -27,6 +29,9 @@ class SettingsActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var micButton: Button
     private lateinit var wakeBox: CheckBox
+    private lateinit var placeButton: Button
+    private lateinit var newsKeyButton: Button
+    private lateinit var storiesButton: Button
     private lateinit var notifyButton: Button
     private lateinit var onTimeButton: Button
     private lateinit var reportButton: Button
@@ -71,6 +76,18 @@ class SettingsActivity : Activity() {
                 setOnClickListener { if (isChecked) { isChecked = false; explainWakePhrase() } else setWakePhrase(false) }
             }
             addView(wakeBox)
+            placeButton = Button(context).apply {
+                text = "Let $BUDDY_NAME know your area"
+                setOnClickListener { explainPlace() }
+            }
+            addView(placeButton)
+            newsKeyButton = Button(context).apply { setOnClickListener { askNewsKey() } }
+            addView(newsKeyButton)
+            storiesButton = Button(context).apply {
+                text = "Open $BUDDY_NAME's last news stories"
+                setOnClickListener { pickStory() }
+            }
+            addView(storiesButton)
             addView(Button(context).apply {
                 text = "Your reminders and notes"
                 setOnClickListener { showKept() }
@@ -125,7 +142,7 @@ class SettingsActivity : Activity() {
         refresh()
     }
 
-    /** 3 GB and the app's only use of the internet, so it starts only after a yes. */
+    /** 3 GB, so it starts only after a yes. */
     private fun explainDownload() {
         AlertDialog.Builder(this)
             .setTitle("Download $BUDDY_NAME's models")
@@ -172,6 +189,62 @@ class SettingsActivity : Activity() {
             )
             .setPositiveButton("Turn on") { _, _ -> setWakePhrase(true) }
             .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun explainPlace() {
+        AlertDialog.Builder(this)
+            .setTitle("$BUDDY_NAME and your area")
+            .setMessage(
+                "To tell you the weather, $BUDDY_NAME needs to know roughly where you are.\n\n" +
+                    "• DeskBuddy asks only for your approximate location, never the exact one, and rounds it to about 10 km before it leaves the phone.\n" +
+                    "• It's looked up only when you ask about the weather, and DeskBuddy never saves it.\n" +
+                    "• The rounded area goes to a weather service, Open-Meteo.com. It sees your internet address, as any website does, and says it " +
+                    "deletes its logs after 90 days. Nothing you say, and nothing else about you, is sent."
+            )
+            .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 2) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    /** Everyone brings their own key: Currents doesn't allow one inside an app. */
+    private fun askNewsKey() {
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        val field = EditText(this).apply {
+            hint = "Your Currents key"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("$BUDDY_NAME and the news")
+            .setMessage(
+                "The news comes from Currents. Make a free account at currentsapi.services, copy the API key from its dashboard, and paste it here.\n\n" +
+                    "• The key stays on this phone and goes only to Currents, when you ask for the news.\n" +
+                    "• Currents sees your key and your internet address. Nothing you say is sent."
+            )
+            .setView(LinearLayout(this).apply {
+                setPadding(pad, 0, pad, 0)
+                addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            })
+            .setPositiveButton("Save") { _, _ ->
+                val key = field.text.toString().trim()
+                if (validNewsKey(key)) News.setKey(this, key)
+                else Toast.makeText(this, "That doesn't look like a key, so nothing was changed.", Toast.LENGTH_LONG).show()
+                refresh()
+            }
+            .setNegativeButton("Not now", null)
+            .apply { if (News.key(context) != null) setNeutralButton("Remove the key") { _, _ -> News.setKey(context, null); refresh() } }
+            .show()
+    }
+
+    private fun pickStory() {
+        val stories = News.last
+        AlertDialog.Builder(this)
+            .setTitle("Powered by Currents News API")
+            .setItems(stories.map { "${it.title}\n${it.publisher}\n" }.toTypedArray()) { _, i ->
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(stories[i].address))) }
+                catch (e: ActivityNotFoundException) { Toast.makeText(this, "There's no browser on this phone.", Toast.LENGTH_LONG).show() }
+            }
+            .setNegativeButton("Close", null)
             .show()
     }
 
@@ -265,6 +338,11 @@ class SettingsActivity : Activity() {
         micButton.visibility = if (allowed) View.GONE else View.VISIBLE
         wakeBox.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
         wakeBox.isChecked = Ears.wakePhraseOn(this)
+        val knowsPlace = Weather.allowed(this)
+        placeButton.visibility = if (knowsPlace) View.GONE else View.VISIBLE
+        val hasNewsKey = News.key(this) != null
+        newsKeyButton.text = if (hasNewsKey) "Change or remove your news key" else "Add your news key"
+        storiesButton.visibility = if (News.last.isEmpty()) View.GONE else View.VISIBLE
         notifyButton.visibility = if (KeptItems.canNotify(this)) View.GONE else View.VISIBLE
         onTimeButton.visibility = if (getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) View.GONE else View.VISIBLE
         val thinks = Brain.installed(this)
@@ -277,6 +355,8 @@ class SettingsActivity : Activity() {
             "• Tap: a smile\n" +
             "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “start a ten minute timer”, “stop the timer”, “what time is it?” or " +
             "“be quiet”, in English, Hindi or Hinglish" + (if (thinks) ", or just ask something" else "") + "\n" +
+            "• Weather: ask “how's the weather?” or “will it rain tomorrow?”\n" +
+            "• News: say “aaj ki news sunao” for Hindi news, or “what's the news?” for Indian news in English\n" +
             "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes” or “note this, buy milk”, then tap Save on the " +
             "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
@@ -293,6 +373,11 @@ class SettingsActivity : Activity() {
                 Ears.wakePhraseOn(this) -> "on, after a double-tap or “Suno $BUDDY_NAME”. Speech is understood on this phone.\n"
                 else -> "on, after a double-tap. Speech is understood on this phone.\n"
             } +
+            "Weather: " + (if (knowsPlace) "for your approximate area, from Open-Meteo.com.\n"
+            else "off. Use the button below to turn it on. If Android doesn't ask, allow the location in Settings > Apps > DeskBuddy > Permissions.\n") +
+            "News: " + (if (hasNewsKey) "three headlines from Indian publishers through Currents, looked up when you ask.\n"
+            else "off. Use the button below to add your own free key.\n") +
+            "Internet: used only for the weather, the news and the model download.\n" +
             "Thinking: " + if (thinks) "an AI model on this phone (Gemma). Its answers can be wrong, so check anything important.\n"
             else "the AI model isn't installed, so $BUDDY_NAME knows only the commands above.\n"
     }

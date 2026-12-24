@@ -217,9 +217,8 @@ private val EMERGENCY = Regex("(सीने|छाती|चेस्ट).*(द
 fun answerFromCode(text: String, lines: Lines): String? =
     if (CANNOT.containsMatchIn(plain(text))) lines.cannotDo else solve(text)?.let { sum -> sum.value?.let(lines::sum) ?: lines.hardSum }
 
-/** Things Kubo can't do. Asked for these, Gemma made up the weather and offered to set an alarm. */
-private val CANNOT = Regex("मौसम (कैसा|का हाल)|(आज|कल|अभी) का मौसम|बारिश होगी|द वेदर|वेदर (टुडे|टुमारो|फोरकास्ट)|न्यूज|समाचार|(आज की|ताजा) खबर|" +
-    "अलार्म|(उठा|जगा) द[ेो]|वेक मी|(फोन|कॉल) (लगा|मिला|करो|कर द[ेो])|(मैसेज|मेसेज|ईमेल) (भेज|कर|लिख)|सेंड .*(मैसेज|मेसेज|ईमेल)|" +
+/** Things Kubo can't do. Asked for these, Gemma made things up and offered to set an alarm. */
+private val CANNOT = Regex("अलार्म|(उठा|जगा) द[ेो]|वेक मी|(फोन|कॉल) (लगा|मिला|करो|कर द[ेो])|(मैसेज|मेसेज|ईमेल) (भेज|कर|लिख)|सेंड .*(मैसेज|मेसेज|ईमेल)|" +
     "(पैसे|रुपये|रुपए) .*(भेज|ट्रांसफर)|(गाना|गाने|म्यूजिक|संगीत|सॉन्ग) (चला|बजा|लगा|प्ले)|प्ले .*(सॉन्ग|म्यूजिक)")
 
 /** A sum someone asked for; [value] is null when it's clearly a sum but not one Kubo can work out. */

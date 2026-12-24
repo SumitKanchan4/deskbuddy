@@ -2,6 +2,7 @@ package app.deskbuddy
 
 import android.app.Activity
 import android.os.Bundle
+import android.text.util.Linkify
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -17,7 +18,7 @@ class LicensesActivity : Activity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            addView(TextView(context).apply { textSize = 16f; text = SUMMARY })
+            addView(TextView(context).apply { textSize = 16f; autoLinkMask = Linkify.WEB_URLS; text = SUMMARY })
             addView(Button(context).apply {
                 text = "Show licence texts"
                 setOnClickListener {
@@ -67,6 +68,14 @@ class LicensesActivity : Activity() {
 
             • Kotlin libraries 2.4.0 and coroutines 1.11.0, by JetBrains. Apache License 2.0.
               github.com/JetBrains/kotlin, github.com/Kotlin/kotlinx.coroutines
+
+            The weather and the news come from the internet:
+
+            • Weather data by Open-Meteo.com, rounded and put into words. Creative Commons Attribution 4.0.
+              https://open-meteo.com, https://creativecommons.org/licenses/by/4.0/
+
+            • Powered by Currents News API. The headlines belong to their publishers, whom $BUDDY_NAME names. The settings link to each story.
+              https://currentsapi.services/
 
         """.trimIndent()
     }
