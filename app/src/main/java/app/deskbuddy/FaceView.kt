@@ -282,7 +282,7 @@ class FaceView(context: Context) : View(context) {
         lookY += (targetY - lookY) * k
         val wantOpen = if (antic == Antic.YAWN && anticPart in 0.15f..0.8f) 0.12f else when (mood) {
             Mood.SLEEPY -> 0.2f
-            Mood.SURPRISED -> 1.2f
+            Mood.SURPRISED, Mood.ALERT -> 1.2f
             Mood.QUIET -> 0.55f
             Mood.FOCUSED -> 0.7f
             Mood.CHEERFUL -> 1.05f
@@ -337,6 +337,7 @@ class FaceView(context: Context) : View(context) {
         var cy = height / 2f + sin(t / 31f) * s * 0.03f + lookY * s * 0.04f
         if (mood == Mood.CHEERFUL) cy += sin(t * 2.2f) * s * 0.012f // a gentle bounce
         if (mood == Mood.DIZZY) cx += sin(t * 9f) * s * 0.015f // a wobble
+        if (mood == Mood.ALERT) cy -= abs(sin(t * 6f)) * s * 0.025f // little hops
         if (mood == Mood.SCARED) cx += sin(t * 45f) * s * 0.006f // a shiver
 
         val ew = s * 0.2f * (if (mood == Mood.SURPRISED) 1.1f else 1f)
@@ -422,6 +423,10 @@ class FaceView(context: Context) : View(context) {
                 c.drawArc(rect, 30f, 120f, false, mouthPaint)
             }
             Mood.SURPRISED -> c.drawCircle(cx, my, s * 0.03f, mouthPaint)
+            Mood.ALERT -> {
+                c.drawCircle(cx, my, s * 0.02f, mouthPaint)
+                c.drawText("!", cx + s * 0.4f, cy - s * 0.2f, zPaint)
+            }
             Mood.SAD -> {
                 rect.set(cx - s * 0.045f, my, cx + s * 0.045f, my + s * 0.06f)
                 c.drawArc(rect, 210f, 120f, false, mouthPaint)

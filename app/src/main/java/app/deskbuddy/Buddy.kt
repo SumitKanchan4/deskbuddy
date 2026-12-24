@@ -60,6 +60,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var serious = false // you told Kubo about something bad, so no jokes until you talk to it again
     private var lastAntic: Antic? = null
     private var nextAntic = 0L
+    private val wrote = LinkedHashSet<String>() // important people whose messages Kubo hasn't told you about yet
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -79,6 +80,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             waitForWakePhrase()
             val busy = listening || face.thinking || voice?.busy() == true || card.visibility == View.VISIBLE
             // In the app the screen may go dark when you leave Kubo alone, but not in the middle of something.
+            if (!busy) tellWhoWrote()
             face.keepScreenOn = busy || signals.focus != FocusPhase.IDLE
             if (busy || serious || !canPlay(signals)) touched() else keepCompany()
             handler.postDelayed(this, 1000)
@@ -160,6 +162,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     fun stop() {
         if (!started) return
         started = false
+        wrote.clear()
         if (onScreen === this) onScreen = null
         handler.removeCallbacks(tick)
         handler.removeCallbacks(hideCard)
@@ -356,6 +359,22 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         face.react(Mood.SURPRISED, 1500)
         face.show(text)
         say(text, keep = false) // your words aren't stored as sound
+    }
+
+    /** [name] is one of the people you picked. Kubo tells you once it's done with what it's doing. */
+    internal fun messageFrom(name: String) {
+        wrote += name
+    }
+
+    /** Says and shows who wrote, never what. Waits while nobody would see it, and only shows it when Kubo has to stay quiet. */
+    private fun tellWhoWrote() {
+        if (wrote.isEmpty() || signals.inCall || signals.faceDown) return
+        val text = lines.wrote(wrote.toList())
+        wrote.clear()
+        touched()
+        face.react(Mood.ALERT, 5000)
+        face.show(text)
+        if (canAnnounce(signals)) say(text, keep = false) // names aren't stored as sound
     }
 
     /** Kubo isn't alone, so it waits a while before it starts something by itself. */

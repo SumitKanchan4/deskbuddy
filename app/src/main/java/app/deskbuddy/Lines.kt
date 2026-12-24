@@ -81,6 +81,8 @@ class Lines(
     val inSettings: String,
     /** A reminder that's due; the text may be empty. */
     val reminder: (String) -> String,
+    /** Who wrote to you, one name or more. Never what they wrote. */
+    val wrote: (List<String>) -> String,
     val reminderWord: String,
     val noteWord: String,
     val saveWord: String,
@@ -161,6 +163,7 @@ class Lines(
             whatNote = "क्या नोट करना है? पूरी बात एक साथ बोलिए।",
             inSettings = "सारे नोट और रिमाइंडर ऐप की सेटिंग में हैं। वहाँ देख भी सकते हैं और हटा भी सकते हैं।",
             reminder = { if (it.isEmpty()) "सुनिए सुनिए! जो याद दिलाना था, उसका समय हो गया।" else "सुनिए सुनिए! याद दिलाना था: $it।" },
+            wrote = { "सुनिए! ${names(it, "और")} " + if (it.size == 1) "का संदेश आया है।" else "के संदेश आए हैं।" },
             reminderWord = "रिमाइंडर",
             noteWord = "नोट",
             saveWord = "सेव करें",
@@ -205,6 +208,7 @@ class Lines(
             whatNote = "क्या note करना है? पूरी बात एक साथ बोलिए।",
             inSettings = "सारे notes और reminders app की settings में हैं। वहाँ देख भी सकते हैं और delete भी कर सकते हैं।",
             reminder = { if (it.isEmpty()) "सुनिए सुनिए! जो याद दिलाना था, उसका time हो गया।" else "सुनिए सुनिए! याद दिलाना था: $it।" },
+            wrote = { "सुनिए! ${names(it, "और")} " + if (it.size == 1) "का message आया है।" else "के messages आए हैं।" },
             reminderWord = "Reminder",
             noteWord = "Note",
             saveWord = "Save",
@@ -250,6 +254,7 @@ class Lines(
             whatNote = "What should I note down? Say it all in one go.",
             inSettings = "Your notes and reminders are in the app settings. You can see them and delete them there.",
             reminder = { if (it.isEmpty()) "Hey, it's time! You asked me to remind you." else "Hey, here's your reminder: $it." },
+            wrote = { "Hey! ${names(it, "and")} sent you " + if (it.size == 1) "a message." else "messages." },
             reminderWord = "Reminder",
             noteWord = "Note",
             saveWord = "Save",
@@ -309,3 +314,6 @@ internal val HINDI_NUMBERS = (
     "छिहत्तर सतहत्तर अठहत्तर उनासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे " +
     "इक्यानबे बानबे तिरानबे चौरानबे पचानबे छियानबे सत्तानबे अट्ठानबे निन्यानबे"
 ).split(" ")
+
+/** "Priya", "Priya और Rahul", "Priya, माँ और Rahul". */
+private fun names(all: List<String>, and: String) = if (all.size == 1) all[0] else all.dropLast(1).joinToString(", ") + " $and " + all.last()
