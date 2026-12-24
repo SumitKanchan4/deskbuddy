@@ -244,6 +244,15 @@ class Ears(context: Context) {
         fun setWakePhrase(context: Context, on: Boolean) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_WAKE_PHRASE, on).apply()
 
+        private const val KEY_STAY_OPEN = "stay_open"
+
+        /** Whether the mic opens for a few seconds after Kubo speaks. Off until it's turned on in the settings. */
+        fun staysOpen(context: Context) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_STAY_OPEN, false)
+
+        fun setStaysOpen(context: Context, on: Boolean) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_STAY_OPEN, on).apply()
+
         fun allowed(context: Context) =
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }

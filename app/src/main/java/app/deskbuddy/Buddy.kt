@@ -46,6 +46,9 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var listening = false
     private var waiting = false // for "Suno Kubo", with the mic open
     private var wakePhrase = false
+    private var staysOpen = false // the mic opens for a few seconds after Kubo speaks
+    private var invite = Invite.NONE // whether it does once Kubo is done
+    private var inARow = 0 // how often it has, since you last called Kubo
 
     private val handler = Handler(Looper.getMainLooper())
     private val motion = MotionDetector()
@@ -80,6 +83,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         override fun run() {
             refreshFocus(announce = true)
             remindIfDue()
+            listenOn()
             waitForWakePhrase()
             val busy = listening || face.thinking || voice?.busy() == true || card.visibility == View.VISIBLE
             if (busy) lastSaidAt = SystemClock.uptimeMillis() // the time to go on starts when Kubo has finished
@@ -159,6 +163,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         // Loads the speech models now, so the first double-tap doesn't wait for them.
         if (Ears.allowed(context) && Ears.installed(context)) ears = Ears(context)
         wakePhrase = Ears.wakePhraseOn(context)
+        staysOpen = Ears.staysOpen(context)
         if (ears != null && Brain.installed(context)) brain = Brain(context, language)
     }
 
@@ -168,6 +173,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         started = false
         wrote.clear()
         lastSaid = null
+        invite = Invite.NONE
         if (onScreen === this) onScreen = null
         handler.removeCallbacks(tick)
         handler.removeCallbacks(hideCard)
@@ -231,6 +237,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
 
     /** A double-tap opens the mic for one phrase; another one while it's open closes it. */
     private fun toggleTalk() {
+        invite = Invite.NONE
+        inARow = 0
         if (listening) return stopListening()
         if (!canListen(signals)) return
         update { copy(hushed = false) } // talking to Kubo ends the hush
@@ -245,6 +253,27 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         }
     }
 
+    /** Opens the mic for a few seconds once Kubo has finished, so you can go on without calling it. Called every second. */
+    private fun listenOn() {
+        val invited = invite
+        if (invited == Invite.NONE || face.thinking || voice?.busy() == true) return
+        invite = Invite.NONE
+        val ears = ears ?: return
+        // A television could keep Kubo talking all day, so after a while you have to call it again.
+        if (!staysOpen || listening || !canSpeak(signals) || !canListen(signals) || card.visibility == View.VISIBLE || inARow >= IN_A_ROW_MAX) return
+        inARow++
+        waiting = false
+        listening = true
+        Log.i(TAG, "listens on, $inARow in a row")
+        ears.listen(wakeFirst = false, onOpen = { face.listening = true }) { text ->
+            stopListening()
+            if (text.isNullOrEmpty()) return@listen // nobody spoke, so the talk is over
+            if (invited == Invite.SPOKE_FIRST && !surelyForKubo(text, lastSaid, Messages.recent().isNotEmpty(), LocalDateTime.now()))
+                return@listen Unit.also { Log.i(TAG, "heard something, but not for Kubo") }
+            onHeard(text)
+        }
+    }
+
     /** Opens the mic for "Suno Kubo" if that's turned on. Called every second, so it goes on after anything that stopped it. */
     private fun waitForWakePhrase() {
         val ears = ears ?: return
@@ -254,6 +283,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             Log.i(TAG, "heard the wake phrase")
             waiting = false
             listening = true
+            inARow = 0
             face.listening = true
             update { copy(hushed = false) }
         }) { text ->
@@ -274,13 +304,16 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     internal fun onHeard(text: String?) {
         if (text == null) return answer(lines.cannotHear)
         if (text.isEmpty()) return face.react(Mood.HAPPY, 1500) // nobody spoke: just smile
+        invite = Invite.ANSWERED // unless what follows ends the talk
         val before = lastSaid?.takeIf { SystemClock.uptimeMillis() - lastSaidAt < GO_ON_MS }
         lastSaid = null
         val danger = dangerIn(text)
         serious = danger != null
+        if (danger != null) invite = Invite.NONE
         danger?.let { return answer(if (it == Danger.EMERGENCY) lines.emergency else lines.selfHarm) }
         val meant = before?.let { followUp(text, it, LocalDateTime.now()) }
         if (meant != null) Log.i(TAG, "goes on from ${before.topic}")
+        if (meant != null && before.topic == Topic.STARTER) return tellStarter()
         act(meant?.words ?: text, meant?.more == true)
     }
 
@@ -295,6 +328,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         asksMessages(text, Messages.recent().isNotEmpty())?.let { return tellMore(it) }
         val command = parseCommand(text)
         Log.i(TAG, "command $command" + if (BuildConfig.DEBUG) " from \"$text\"" else "") // your words only in debug builds
+        if (command in setOf(Command.FOCUS_START, Command.FOCUS_STOP, Command.HUSH)) invite = Invite.NONE
         when (command) {
             Command.TIME -> answer(lines.time(LocalTime.now()))
             Command.FOCUS_START -> if (signals.focus == FocusPhase.FOCUS) answer(lines.focusAlready)
@@ -346,6 +380,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         Asked.Look -> answer(lines.inSettings)
         is Asked.Keep -> {
             Log.i(TAG, "card shown")
+            invite = Invite.NONE
             val dp = context.resources.displayMetrics.density
             val beside = view.width > view.height // under the face, or next to it in landscape
             card.layoutParams = FrameLayout.LayoutParams((300 * dp).toInt(), FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -399,7 +434,9 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         touched()
         face.react(Mood.ALERT, 5000)
         face.show(text)
-        if (canAnnounce(signals)) say(text)
+        if (!canAnnounce(signals)) return
+        if (!audio.isMusicActive) invite = Invite.SPOKE_FIRST
+        say(text)
     }
 
     /** Answers a question about the messages, from memory and in code, so no name or word can be made up. */
@@ -412,6 +449,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             ask == MessageAsk.ANY -> answer(lines.wrote(messages.map { it.app }))
             ask == MessageAsk.WHO -> answer(lines.whose(messages), keep = false)
             context.getSystemService(KeyguardManager::class.java).isDeviceLocked -> { // anyone in the room may be asking
+                invite = Invite.NONE
                 answer(lines.unlockFirst)
                 context.startActivity(UnlockActivity.toRead(context))
             }
@@ -438,13 +476,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
                 Log.i(TAG, "doesn't talk first: too early, or something is playing")
                 return
             }
-            val store = context.getSharedPreferences("stories", Context.MODE_PRIVATE)
-            val next = store.getInt(KEY_NEXT_STARTER, 0)
-            store.edit().putInt(KEY_NEXT_STARTER, next + 1).apply() // every one once before any comes again
-            val all = starters(language)
-            Log.i(TAG, "talks first, line ${next % all.size}")
-            face.imagining = false // a riddle isn't a story
-            say(all[next % all.size], keep = false) // a stored sound would play without its feelings
+            invite = Invite.SPOKE_FIRST
+            tellStarter()
         } else if (now >= nextAntic) {
             nextAntic = now + Random.nextLong(60_000, 120_000)
             val antic = Antic.entries.filter { it != lastAntic }.random()
@@ -452,6 +485,18 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             face.play(antic)
             lastAntic = antic
         }
+    }
+
+    /** A joke, a riddle or a kind word. "एक और" gets another. */
+    private fun tellStarter() {
+        val store = context.getSharedPreferences("stories", Context.MODE_PRIVATE)
+        val next = store.getInt(KEY_NEXT_STARTER, 0)
+        store.edit().putInt(KEY_NEXT_STARTER, next + 1).apply() // every one once before any comes again
+        val all = starters(language)
+        Log.i(TAG, "tells line ${next % all.size}")
+        goOnFrom(Topic.STARTER, "")
+        face.imagining = false // a riddle isn't a story
+        say(all[next % all.size], keep = false) // a stored sound would play without its feelings
     }
 
     /** Pretends that [ms] have passed since anyone was here. For tests. */
@@ -563,6 +608,9 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         return if (level >= 0 && scale > 0) level * 100 / scale else 100
     }
 
+    /** Whether the mic opens when Kubo has finished speaking: not, after an answer to you, or after it spoke first. */
+    private enum class Invite { NONE, ANSWERED, SPOKE_FIRST }
+
     companion object {
         /** The Kubo you can see now, if any: it says reminders itself. */
         @SuppressLint("StaticFieldLeak") // only from start to stop
@@ -578,6 +626,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         private const val KEY_NEXT_TALE = "next"
         private const val KEY_NEXT_STARTER = "next_starter"
         private const val TALK_FIRST_MS = 30 * 60_000L
+        private const val IN_A_ROW_MAX = 8
         private const val GO_ON_MS = 2 * 60_000L
         private const val CARD_MS = 60_000L // an unsaved card doesn't stay up all night
         private val CALL_MODES = setOf(

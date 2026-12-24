@@ -29,6 +29,7 @@ class SettingsActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var micButton: Button
     private lateinit var wakeBox: CheckBox
+    private lateinit var openBox: CheckBox
     private lateinit var placeButton: Button
     private lateinit var newsKeyButton: Button
     private lateinit var storiesButton: Button
@@ -78,6 +79,13 @@ class SettingsActivity : Activity() {
                 setOnClickListener { if (isChecked) { isChecked = false; explainWakePhrase() } else setWakePhrase(false) }
             }
             addView(wakeBox)
+            openBox = CheckBox(context).apply {
+                text = "Keep listening for a moment after $BUDDY_NAME speaks"
+                textSize = 18f
+                // Turning it on waits for a yes in explainStayOpen.
+                setOnClickListener { if (isChecked) { isChecked = false; explainStayOpen() } else setStaysOpen(false) }
+            }
+            addView(openBox)
             placeButton = Button(context).apply {
                 text = "Let $BUDDY_NAME know your area"
                 setOnClickListener { explainPlace() }
@@ -177,7 +185,7 @@ class SettingsActivity : Activity() {
             .setMessage(
                 "DeskBuddy uses the microphone so you can talk to $BUDDY_NAME.\n\n" +
                     "• It opens only when you double-tap $BUDDY_NAME's face, and closes when you stop " +
-                    "talking, or after a few seconds of silence. “Suno $BUDDY_NAME” is separate, and off until you turn it on.\n" +
+                    "talking, or after a few seconds of silence. “Suno $BUDDY_NAME” and listening on after $BUDDY_NAME speaks are separate, and off until you turn them on.\n" +
                     "• Your words are turned into text on this phone, kept in memory for a few minutes so you can go on from them, and then forgotten, unless you tap Save " +
                     "on a reminder or note. No sound is recorded, and nothing is sent anywhere.\n" +
                     "• Android shows a green dot whenever the microphone is on."
@@ -200,6 +208,23 @@ class SettingsActivity : Activity() {
                     "You can turn it off here at any time."
             )
             .setPositiveButton("Turn on") { _, _ -> setWakePhrase(true) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun explainStayOpen() {
+        AlertDialog.Builder(this)
+            .setTitle("Listening on after $BUDDY_NAME speaks")
+            .setMessage(
+                "The microphone opens by itself for about six seconds, so you can go on talking without a double-tap or “Suno $BUDDY_NAME”.\n\n" +
+                    "• After $BUDDY_NAME answers you. If you say nothing, it closes and the talk is over.\n" +
+                    "• After $BUDDY_NAME speaks first, to tell you about a message or a joke. It may then hear others in the room, so it answers " +
+                    "only what it surely understands, like “kiska hai?”, and forgets the rest at once.\n" +
+                    "• After eight times in a row you have to call it again.\n" +
+                    "• Speech is understood on this phone. No sound is recorded, and Android's green dot shows whenever the microphone is on.\n\n" +
+                    "You can turn it off here at any time."
+            )
+            .setPositiveButton("Turn on") { _, _ -> setStaysOpen(true) }
             .setNegativeButton("Not now", null)
             .show()
     }
@@ -370,6 +395,11 @@ class SettingsActivity : Activity() {
         refresh()
     }
 
+    private fun setStaysOpen(on: Boolean) {
+        Ears.setStaysOpen(this, on)
+        refresh()
+    }
+
     private fun refresh() {
         val have = Models.have(this)
         val missing = if (Models.complete(this)) View.GONE else View.VISIBLE
@@ -385,6 +415,8 @@ class SettingsActivity : Activity() {
         micButton.visibility = if (allowed) View.GONE else View.VISIBLE
         wakeBox.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
         wakeBox.isChecked = Ears.wakePhraseOn(this)
+        openBox.visibility = wakeBox.visibility
+        openBox.isChecked = Ears.staysOpen(this)
         val knowsPlace = Weather.allowed(this)
         placeButton.visibility = if (knowsPlace) View.GONE else View.VISIBLE
         val hasNewsKey = News.key(this) != null
