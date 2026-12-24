@@ -3,7 +3,7 @@ package app.deskbuddy
 import java.util.Locale
 
 /** Everything Kubo's face can show. */
-enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED, LISTENING, THINKING, SAD, SCARED, ANGRY }
+enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED, LISTENING, THINKING, SAD, SCARED, ANGRY, ALERT }
 
 /** The small silent things Kubo does by itself when it's left alone, and how long each takes. */
 enum class Antic(val ms: Long) { LOOK_AROUND(4000), FUNNY_FACE(3500), YAWN(3500), PEEK(5500) }
@@ -76,6 +76,9 @@ fun canPlay(s: Signals) = canSpeak(s) && s.focus == FocusPhase.IDLE && baseMood(
 
 /** Kubo speaks first only from 8, later than it wakes up: the phone may be charging beside someone still asleep. */
 fun canTalkFirst(s: Signals) = canPlay(s) && s.hour >= 8
+
+/** Someone important wrote: said aloud only by day, because the phone may be charging beside someone asleep. */
+fun canAnnounce(s: Signals) = canSpeak(s) && s.hour >= 8 && !isNight(s.hour)
 
 /** The mic stays shut during calls and while the phone lies face down. */
 fun canListen(s: Signals) = !s.inCall && !s.faceDown

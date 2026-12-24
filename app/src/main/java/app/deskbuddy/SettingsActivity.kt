@@ -32,6 +32,8 @@ class SettingsActivity : Activity() {
     private lateinit var placeButton: Button
     private lateinit var newsKeyButton: Button
     private lateinit var storiesButton: Button
+    private lateinit var messagesButton: Button
+    private lateinit var peopleButton: Button
     private lateinit var notifyButton: Button
     private lateinit var onTimeButton: Button
     private lateinit var reportButton: Button
@@ -88,6 +90,16 @@ class SettingsActivity : Activity() {
                 setOnClickListener { pickStory() }
             }
             addView(storiesButton)
+            messagesButton = Button(context).apply {
+                text = "Let $BUDDY_NAME tell you about messages"
+                setOnClickListener { explainMessages() }
+            }
+            addView(messagesButton)
+            peopleButton = Button(context).apply {
+                text = "Choose your important people"
+                setOnClickListener { pickPeople() }
+            }
+            addView(peopleButton)
             addView(Button(context).apply {
                 text = "Your reminders and notes"
                 setOnClickListener { showKept() }
@@ -248,6 +260,41 @@ class SettingsActivity : Activity() {
             .show()
     }
 
+    private fun explainMessages() {
+        AlertDialog.Builder(this)
+            .setTitle("$BUDDY_NAME and your messages")
+            .setMessage(
+                "$BUDDY_NAME can tell you when someone important writes to you, for example on WhatsApp, by SMS or by mail. For that it needs " +
+                    "notification access, which lets an app see every notification on this phone.\n\n" +
+                    "• You choose the people. Only their names are saved, on this phone, and nothing is sent anywhere.\n" +
+                    "• What they write stays in memory for ten minutes, so you can ask about it. Messages that may hold a code aren't kept at all.\n" +
+                    "• $BUDDY_NAME first says only that a message came and in which app. Anyone in the room can then ask whose it is, but it reads the message " +
+                    "only when the phone is unlocked.\n\n" +
+                    "Turn it on in the page that opens next. If Android calls it a restricted setting, open Settings > Apps > DeskBuddy, tap the " +
+                    "three dots and allow restricted settings first. You can turn it off on the same page at any time."
+            )
+            .setPositiveButton("Continue") { _, _ ->
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, Messages.component(this).flattenToString()))
+            }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun pickPeople() {
+        val names = Messages.choices(this)
+        val picked = Messages.people(this).toMutableSet()
+        val dialog = AlertDialog.Builder(this).setNegativeButton("Cancel", null)
+        if (names.isEmpty()) dialog.setTitle("Nobody to choose yet").setMessage(
+            "The people who write to you appear here after their next message. Groups don't."
+        ) else dialog.setTitle("Whose messages matter?")
+            .setMultiChoiceItems(names.toTypedArray(), BooleanArray(names.size) { names[it] in picked }) { _, i, on ->
+                if (on) picked += names[i] else picked -= names[i]
+            }
+            .setPositiveButton("Save") { _, _ -> Messages.setPeople(this, picked); refresh() }
+        dialog.show()
+    }
+
     private fun showKept() {
         val all = KeptItems.all(this)
         val language = buddyLanguage(this)
@@ -343,6 +390,9 @@ class SettingsActivity : Activity() {
         val hasNewsKey = News.key(this) != null
         newsKeyButton.text = if (hasNewsKey) "Change or remove your news key" else "Add your news key"
         storiesButton.visibility = if (News.last.isEmpty()) View.GONE else View.VISIBLE
+        val seesMessages = Messages.allowed(this)
+        messagesButton.visibility = if (seesMessages) View.GONE else View.VISIBLE
+        peopleButton.visibility = if (seesMessages) View.VISIBLE else View.GONE
         notifyButton.visibility = if (KeptItems.canNotify(this)) View.GONE else View.VISIBLE
         onTimeButton.visibility = if (getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) View.GONE else View.VISIBLE
         val thinks = Brain.installed(this)
@@ -377,6 +427,12 @@ class SettingsActivity : Activity() {
             else "off. Use the button below to turn it on. If Android doesn't ask, allow the location in Settings > Apps > DeskBuddy > Permissions.\n") +
             "News: " + (if (hasNewsKey) "three headlines from Indian publishers through Currents, looked up when you ask.\n"
             else "off. Use the button below to add your own free key.\n") +
+            "Messages: " + when {
+                !seesMessages -> "off. Use the button below to let $BUDDY_NAME tell you about messages.\n"
+                Messages.people(this).isEmpty() -> "on, but you haven't chosen anyone yet. Use the button below.\n"
+                else -> "$BUDDY_NAME tells you when one of your important people writes. Ask “message kiska hai?” or “message kya hai?” within ten minutes to hear more. Aloud from 8 in the morning to 10 at night, else only on the " +
+                    "screen. Android's settings for notification access turn it off.\n"
+            } +
             "Internet: used only for the weather, the news and the model download.\n" +
             "Thinking: " + if (thinks) "an AI model on this phone (Gemma). Its answers can be wrong, so check anything important.\n"
             else "the AI model isn't installed, so $BUDDY_NAME knows only the commands above.\n"

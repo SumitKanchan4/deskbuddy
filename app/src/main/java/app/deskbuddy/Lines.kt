@@ -81,6 +81,17 @@ class Lines(
     val inSettings: String,
     /** A reminder that's due; the text may be empty. */
     val reminder: (String) -> String,
+    /** Messages came, one for each app in the list; null is an app without a name. Neither who wrote nor what. */
+    val wrote: (List<String?>) -> String,
+    /** Whose the messages are, when you ask. */
+    private val whose: (List<String>) -> String,
+    /** One message read out. */
+    private val read: (String, String) -> String,
+    /** A message from this person that Kubo won't read: a picture, or one that may hold a code. */
+    private val unread: (String) -> String,
+    val noMessages: String,
+    /** Asked what a message says while the phone is locked. */
+    val unlockFirst: String,
     val reminderWord: String,
     val noteWord: String,
     val saveWord: String,
@@ -107,6 +118,12 @@ class Lines(
     /** Confirms that [proposal] is saved. */
     fun kept(proposal: Proposal, canNotify: Boolean) = if (proposal.at == null || canNotify) kept else keptQuietly
 
+    fun whose(messages: List<Message>) = if (messages.isEmpty()) noMessages else whose(messages.map { it.from }.distinct())
+
+    /** The last three messages, one after the other. Only for an unlocked phone. */
+    fun read(messages: List<Message>) = messages.takeLast(3).map { if (it.text != null) read(it.from, it.text) else unread(it.from) }.distinct()
+        .joinToString(PAUSE).ifEmpty { noMessages }
+
     fun sum(value: BigDecimal) = result(value.toPlainString())
 
     fun time(now: LocalTime) = clock((now.hour + 11) % 12 + 1, now.minute)
@@ -120,7 +137,7 @@ class Lines(
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
         listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear,
-            whereAmI, noNewsKey, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings)
+            whereAmI, noNewsKey, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings, noMessages, unlockFirst)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -161,6 +178,12 @@ class Lines(
             whatNote = "क्या नोट करना है? पूरी बात एक साथ बोलिए।",
             inSettings = "सारे नोट और रिमाइंडर ऐप की सेटिंग में हैं। वहाँ देख भी सकते हैं और हटा भी सकते हैं।",
             reminder = { if (it.isEmpty()) "सुनिए सुनिए! जो याद दिलाना था, उसका समय हो गया।" else "सुनिए सुनिए! याद दिलाना था: $it।" },
+            wrote = { "सुनिए! ${places(it, "और")?.plus(" पर ").orEmpty()}" + if (it.size == 1) "एक संदेश आया है।" else "${it.size} संदेश आए हैं।" },
+            whose = { "${places(it, "और")} " + if (it.size == 1) "का संदेश है।" else "के संदेश हैं।" },
+            read = { from, text -> "$from ने लिखा है: $text" },
+            unread = { "$it का संदेश आप फ़ोन पर ही देख लीजिए।" },
+            noMessages = "अभी कोई नया संदेश नहीं है।",
+            unlockFirst = "संदेश सुनने के लिए पहले फ़ोन अनलॉक कर दीजिए।",
             reminderWord = "रिमाइंडर",
             noteWord = "नोट",
             saveWord = "सेव करें",
@@ -205,6 +228,12 @@ class Lines(
             whatNote = "क्या note करना है? पूरी बात एक साथ बोलिए।",
             inSettings = "सारे notes और reminders app की settings में हैं। वहाँ देख भी सकते हैं और delete भी कर सकते हैं।",
             reminder = { if (it.isEmpty()) "सुनिए सुनिए! जो याद दिलाना था, उसका time हो गया।" else "सुनिए सुनिए! याद दिलाना था: $it।" },
+            wrote = { "सुनिए! ${places(it, "और")?.plus(" पर ").orEmpty()}" + if (it.size == 1) "एक message आया है।" else "${it.size} messages आए हैं।" },
+            whose = { "${places(it, "और")} " + if (it.size == 1) "का message है।" else "के messages हैं।" },
+            read = { from, text -> "$from ने लिखा है: $text" },
+            unread = { "$it का message आप phone पर ही देख लीजिए।" },
+            noMessages = "अभी कोई नया message नहीं है।",
+            unlockFirst = "Message सुनने के लिए पहले phone unlock कर दीजिए।",
             reminderWord = "Reminder",
             noteWord = "Note",
             saveWord = "Save",
@@ -250,6 +279,12 @@ class Lines(
             whatNote = "What should I note down? Say it all in one go.",
             inSettings = "Your notes and reminders are in the app settings. You can see them and delete them there.",
             reminder = { if (it.isEmpty()) "Hey, it's time! You asked me to remind you." else "Hey, here's your reminder: $it." },
+            wrote = { "Hey! You have " + (if (it.size == 1) "a message" else "${it.size} messages") + places(it, "and")?.let { p -> " on $p" }.orEmpty() + "." },
+            whose = { (if (it.size == 1) "It's from " else "They're from ") + places(it, "and") + "." },
+            read = { from, text -> "$from wrote: $text" },
+            unread = { "Please look at the message from $it on your phone." },
+            noMessages = "There are no new messages right now.",
+            unlockFirst = "Please unlock your phone first, and I'll read it.",
             reminderWord = "Reminder",
             noteWord = "Note",
             saveWord = "Save",
@@ -309,3 +344,9 @@ internal val HINDI_NUMBERS = (
     "छिहत्तर सतहत्तर अठहत्तर उनासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे " +
     "इक्यानबे बानबे तिरानबे चौरानबे पचानबे छियानबे सत्तानबे अट्ठानबे निन्यानबे"
 ).split(" ")
+
+/** "WhatsApp", "WhatsApp और Gmail", "WhatsApp, SMS और Gmail"; null if any app has no name. */
+private fun places(apps: List<String?>, and: String): String? {
+    val all = apps.distinct().map { it ?: return null }
+    return if (all.size == 1) all[0] else all.dropLast(1).joinToString(", ") + " $and " + all.last()
+}
