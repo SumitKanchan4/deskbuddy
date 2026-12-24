@@ -90,6 +90,7 @@ class Lines(
     /** A message from this person that Kubo won't read: a picture, or one that may hold a code. */
     private val unread: (String) -> String,
     val noMessages: String,
+    val noMoreNews: String,
     /** Asked what a message says while the phone is locked. */
     val unlockFirst: String,
     val reminderWord: String,
@@ -137,7 +138,7 @@ class Lines(
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
         listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear,
-            whereAmI, noNewsKey, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings, noMessages, unlockFirst)
+            whereAmI, noNewsKey, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings, noMessages, noMoreNews, unlockFirst)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -174,8 +175,8 @@ class Lines(
             checkCard = "क्या यह सही लिखा है? तो सेव दबा दीजिए।",
             kept = "ठीक है, याद रहेगा।",
             keptQuietly = "ठीक है, याद रहेगा। पर ऐप की सेटिंग में नोटिफ़िकेशन भी चालू कर दीजिए, ताकि स्क्रीन बंद होने पर भी पता चले।",
-            whatTime = "कब याद दिलाना है? पूरी बात समय के साथ फिर से बोलिए।",
-            whatNote = "क्या नोट करना है? पूरी बात एक साथ बोलिए।",
+            whatTime = "कब याद दिलाना है? बस समय बता दीजिए।",
+            whatNote = "क्या नोट करना है? बताइए।",
             inSettings = "सारे नोट और रिमाइंडर ऐप की सेटिंग में हैं। वहाँ देख भी सकते हैं और हटा भी सकते हैं।",
             reminder = { if (it.isEmpty()) "सुनिए सुनिए! जो याद दिलाना था, उसका समय हो गया।" else "सुनिए सुनिए! याद दिलाना था: $it।" },
             wrote = { "सुनिए! ${places(it, "और")?.plus(" पर ").orEmpty()}" + if (it.size == 1) "एक संदेश आया है।" else "${it.size} संदेश आए हैं।" },
@@ -183,6 +184,7 @@ class Lines(
             read = { from, text -> "$from ने लिखा है: $text" },
             unread = { "$it का संदेश आप फ़ोन पर ही देख लीजिए।" },
             noMessages = "अभी कोई नया संदेश नहीं है।",
+            noMoreNews = "अभी बस इतनी ही ख़बरें हैं।",
             unlockFirst = "संदेश सुनने के लिए पहले फ़ोन अनलॉक कर दीजिए।",
             reminderWord = "रिमाइंडर",
             noteWord = "नोट",
@@ -224,8 +226,8 @@ class Lines(
             checkCard = "क्या यह सही लिखा है? तो save दबा दीजिए।",
             kept = "Okay, याद रहेगा।",
             keptQuietly = "Okay, याद रहेगा। पर app की settings में notifications भी on कर दीजिए, ताकि screen बंद होने पर भी पता चले।",
-            whatTime = "कब याद दिलाना है? पूरी बात time के साथ फिर से बोलिए।",
-            whatNote = "क्या note करना है? पूरी बात एक साथ बोलिए।",
+            whatTime = "कब याद दिलाना है? बस time बता दीजिए।",
+            whatNote = "क्या note करना है? बताइए।",
             inSettings = "सारे notes और reminders app की settings में हैं। वहाँ देख भी सकते हैं और delete भी कर सकते हैं।",
             reminder = { if (it.isEmpty()) "सुनिए सुनिए! जो याद दिलाना था, उसका time हो गया।" else "सुनिए सुनिए! याद दिलाना था: $it।" },
             wrote = { "सुनिए! ${places(it, "और")?.plus(" पर ").orEmpty()}" + if (it.size == 1) "एक message आया है।" else "${it.size} messages आए हैं।" },
@@ -233,6 +235,7 @@ class Lines(
             read = { from, text -> "$from ने लिखा है: $text" },
             unread = { "$it का message आप phone पर ही देख लीजिए।" },
             noMessages = "अभी कोई नया message नहीं है।",
+            noMoreNews = "अभी बस इतनी ही news है।",
             unlockFirst = "Message सुनने के लिए पहले phone unlock कर दीजिए।",
             reminderWord = "Reminder",
             noteWord = "Note",
@@ -275,14 +278,15 @@ class Lines(
             checkCard = "Did I get that right? Then tap save.",
             kept = "Okay, I'll remember that.",
             keptQuietly = "Okay, I'll remember that. Please also turn on notifications in the app settings, so I can reach you when the screen is off.",
-            whatTime = "When should I remind you? Say it again with the time.",
-            whatNote = "What should I note down? Say it all in one go.",
+            whatTime = "When should I remind you? Just tell me the time.",
+            whatNote = "What should I note down?",
             inSettings = "Your notes and reminders are in the app settings. You can see them and delete them there.",
             reminder = { if (it.isEmpty()) "Hey, it's time! You asked me to remind you." else "Hey, here's your reminder: $it." },
             wrote = { "Hey! You have " + (if (it.size == 1) "a message" else "${it.size} messages") + places(it, "and")?.let { p -> " on $p" }.orEmpty() + "." },
             whose = { (if (it.size == 1) "It's from " else "They're from ") + places(it, "and") + "." },
             read = { from, text -> "$from wrote: $text" },
             unread = { "Please look at the message from $it on your phone." },
+            noMoreNews = "That's all the news for now.",
             noMessages = "There are no new messages right now.",
             unlockFirst = "Please unlock your phone first, and I'll read it.",
             reminderWord = "Reminder",

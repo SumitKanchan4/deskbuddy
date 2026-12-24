@@ -178,7 +178,7 @@ class SettingsActivity : Activity() {
                 "DeskBuddy uses the microphone so you can talk to $BUDDY_NAME.\n\n" +
                     "• It opens only when you double-tap $BUDDY_NAME's face, and closes when you stop " +
                     "talking, or after a few seconds of silence. “Suno $BUDDY_NAME” is separate, and off until you turn it on.\n" +
-                    "• Your words are turned into text on this phone, used for that one request, and then forgotten, unless you tap Save " +
+                    "• Your words are turned into text on this phone, kept in memory for a few minutes so you can go on from them, and then forgotten, unless you tap Save " +
                     "on a reminder or note. No sound is recorded, and nothing is sent anywhere.\n" +
                     "• Android shows a green dot whenever the microphone is on."
             )
@@ -407,6 +407,7 @@ class SettingsActivity : Activity() {
             "“be quiet”, in English, Hindi or Hinglish" + (if (thinks) ", or just ask something" else "") + "\n" +
             "• Weather: ask “how's the weather?” or “will it rain tomorrow?”\n" +
             "• News: say “aaj ki news sunao” for Hindi news, or “what's the news?” for Indian news in English\n" +
+            "• Going on: after the weather ask “aur kal?”, after the news or a story say “ek aur”\n" +
             "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes” or “note this, buy milk”, then tap Save on the " +
             "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
