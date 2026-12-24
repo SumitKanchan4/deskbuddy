@@ -20,7 +20,8 @@ import kotlin.random.Random
 
 /**
  * Kubo's thinking: Gemma, fully on the phone. It only writes words, and has no tools: code decides what Kubo does, and
- * [checkReply] decides what Kubo says. Every question starts afresh, so what you said is forgotten once it's answered.
+ * [checkReply] decides what Kubo says. It remembers the last
+ * few exchanges for [FORGET_MS], only in memory, so you can go on from them.
  * Calls come from the main thread, and the callbacks return there.
  */
 class Brain(context: Context, private val language: BuddyLanguage) {
@@ -32,12 +33,15 @@ class Brain(context: Context, private val language: BuddyLanguage) {
 
     // Both belong to the worker thread.
     private var engine: Engine? = null
-    private var start: Conversation? = null // has read the instructions and nothing else; every question gets a copy
+    private var start: Conversation? = null // has read the instructions and nothing else; every new talk gets a copy
+    private var talk: Conversation? = null // the same, plus the last exchanges
 
     @Volatile private var thinking: Conversation? = null
 
     /** Goes up with every new question, so an older one knows to give way. Changed only on the main thread. */
     @Volatile private var turn = 0
+
+    private val forget = Runnable { worker.execute(::endTalk) }
 
     init {
         worker.execute(::load)
@@ -66,11 +70,16 @@ class Brain(context: Context, private val language: BuddyLanguage) {
     /** Answers what was [heard]; null if there is no answer, or none fit to say. Not called after [stop] or a newer question. */
     fun ask(heard: String, onReply: (String?) -> Unit) {
         stop()
+        main.removeCallbacks(forget)
         val t = turn
         worker.execute {
             // A model error must not take Kubo down with it.
             val reply = try { think(heard, t) } catch (e: Exception) { if (t == turn) Log.e(TAG, "thinking failed", e); null } // being stopped is an exception too
-            main.post { if (t == turn) onReply(reply) }
+            main.post {
+                if (t != turn) return@post
+                main.postDelayed(forget, FORGET_MS)
+                onReply(reply)
+            }
         }
     }
 
@@ -78,18 +87,39 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         if (t != turn) return null
         val t0 = SystemClock.elapsedRealtime()
         val story = wantsStory(heard)
-        val raw = (start ?: return null).clone().use { chat ->
+        val maxReply = if (story) MAX_STORY_TOKENS else MAX_REPLY_TOKENS
+        // A talk that has grown too long starts over, because the instructions must never fall out.
+        if ((talk?.getTokenCount() ?: 0) + QUESTION_TOKENS + maxReply > MAX_TOKENS) endTalk()
+        val goesOn = talk != null
+        val chat = (talk ?: start ?: return null).clone() // a copy, so a thought cut off in the middle isn't remembered
+        var kept = false
+        try {
             thinking = chat
-            try {
+            val raw = try {
                 if (t != turn) return null
-                chat.sendMessage(question(heard, LocalDateTime.now(), language),
-                    maxOutputToken = if (story) MAX_STORY_TOKENS else MAX_REPLY_TOKENS).toString()
+                chat.sendMessage(question(heard, LocalDateTime.now(), language), maxOutputToken = maxReply).toString()
+            } catch (e: Exception) {
+                if (!goesOn || t != turn) throw e
+                Log.w(TAG, "couldn't go on from the last talk", e)
+                endTalk()
+                return think(heard, t)
             } finally { thinking = null }
-        }
-        return (if (story) stageStory(raw, language) else checkReply(raw, language)).also {
-            Log.i(TAG, "thought for ${SystemClock.elapsedRealtime() - t0} ms" + if (it == null) ", reply dropped" else "")
+            val reply = if (story) stageStory(raw, language) else checkReply(raw, language)
+            if (reply != null && !story && t == turn) { // a story is too long to remember
+                endTalk()
+                talk = chat
+                kept = true
+            }
+            Log.i(TAG, "thought for ${SystemClock.elapsedRealtime() - t0} ms, ${if (goesOn) "going on" else "afresh"}, ${chat.getTokenCount()} of $MAX_TOKENS tokens" +
+                if (reply == null) ", reply dropped" else "")
             if (BuildConfig.DEBUG) Log.i(TAG, "Gemma said \"$raw\"") // only in debug builds, like your words
-        }
+            return reply
+        } finally { if (!kept) chat.close() }
+    }
+
+    private fun endTalk() {
+        talk?.close()
+        talk = null
     }
 
     /** Gives up on the question, if there is one. */
@@ -100,7 +130,9 @@ class Brain(context: Context, private val language: BuddyLanguage) {
 
     fun release() {
         stop()
+        main.removeCallbacks(forget)
         worker.execute {
+            endTalk()
             start?.close()
             start = null
             engine?.close()
@@ -111,7 +143,9 @@ class Brain(context: Context, private val language: BuddyLanguage) {
 
     companion object {
         private const val TAG = "DeskBuddyBrain"
-        private const val MAX_TOKENS = 1024 // the instructions, one question and one reply
+        private const val MAX_TOKENS = 1024 // the instructions and a few questions and replies
+        private const val QUESTION_TOKENS = 200 // room for the longest question
+        private const val FORGET_MS = 3 * 60_000L
         private const val MAX_REPLY_TOKENS = 80
         private const val MAX_STORY_TOKENS = 320
 

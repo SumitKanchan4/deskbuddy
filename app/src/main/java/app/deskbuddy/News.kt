@@ -29,16 +29,26 @@ object News {
     fun setKey(context: Context, key: String?) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_NEWS, key).apply()
 
-    /** Fails with [NoKey], or without the internet. Answers on the main thread. */
-    fun ask(context: Context, english: Boolean, onAnswer: (Result<List<Story>>) -> Unit) {
+    private var next = emptyList<Story>() // not told yet, in the language asked for last
+
+    /**
+     * Fails with [NoKey], or without the internet. With [more] it goes on where it stopped, and an empty answer means
+     * that was all. Answers on the main thread.
+     */
+    fun ask(context: Context, english: Boolean, more: Boolean, onAnswer: (Result<List<Story>>) -> Unit) {
+        fun tell(stories: List<Story>) {
+            next = stories.drop(3)
+            if (stories.isNotEmpty()) last = stories.take(3)
+            onAnswer(Result.success(stories.take(3)))
+        }
+        if (more) return tell(next)
         val key = key(context)
         thread(name = "news") {
             val result = runCatching {
                 parseStories(Net.text(newsAddress(english), key ?: throw NoKey()))
             }.recoverCatching { throw if (it is Net.Refused && it.code in listOf(401, 403)) NoKey() else it }
                 .onFailure { Log.w(TAG, "no news: ${it.javaClass.simpleName}") }
-                .onSuccess { last = it }
-            context.mainExecutor.execute { onAnswer(result) }
+            context.mainExecutor.execute { result.onSuccess(::tell).onFailure { onAnswer(Result.failure(it)) } }
         }
     }
 }
@@ -49,7 +59,7 @@ internal fun newsAddress(english: Boolean) = "https://api.currentsapi.services/v
 
 internal fun validNewsKey(key: String) = Regex("[A-Za-z0-9_-]{20,200}").matches(key)
 
-/** The first three stories, general news before business and sports. Anything without stories is an [IOException]. */
+/** The first nine stories, three for each time you ask, general news before business and sports. Anything without stories is an [IOException]. */
 internal fun parseStories(json: String): List<Story> {
     val stories = try {
         JsonParser.parseString(json).asJsonObject.getAsJsonArray("news").map { it.asJsonObject }
@@ -58,7 +68,7 @@ internal fun parseStories(json: String): List<Story> {
     } catch (e: RuntimeException) { // Gson's many ways to say that something is missing or isn't text
         throw IOException("not Currents' answer", e)
     }
-    return stories.distinctBy { it.title }.take(3).ifEmpty { throw IOException("no stories") }
+    return stories.distinctBy { it.title }.take(9).ifEmpty { throw IOException("no stories") }
 }
 
 private fun story(title: String, address: String): Story? {

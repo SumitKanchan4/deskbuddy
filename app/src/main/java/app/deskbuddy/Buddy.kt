@@ -60,6 +60,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var aloneSince = 0L // when you last touched or talked to Kubo, or it said something
     private var serious = false // you told Kubo about something bad, so no jokes until you talk to it again
     private var lastAntic: Antic? = null
+    private var lastSaid: LastSaid? = null // what you can go on from without saying it all again
+    private var lastSaidAt = 0L
     private var nextAntic = 0L
     private val wrote = ArrayList<String?>() // the apps of important messages Kubo hasn't told you about yet
 
@@ -80,6 +82,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             remindIfDue()
             waitForWakePhrase()
             val busy = listening || face.thinking || voice?.busy() == true || card.visibility == View.VISIBLE
+            if (busy) lastSaidAt = SystemClock.uptimeMillis() // the time to go on starts when Kubo has finished
             // In the app the screen may go dark when you leave Kubo alone, but not in the middle of something.
             if (!busy) tellOfMessages()
             face.keepScreenOn = busy || signals.focus != FocusPhase.IDLE
@@ -164,6 +167,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         if (!started) return
         started = false
         wrote.clear()
+        lastSaid = null
         if (onScreen === this) onScreen = null
         handler.removeCallbacks(tick)
         handler.removeCallbacks(hideCard)
@@ -270,10 +274,24 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     internal fun onHeard(text: String?) {
         if (text == null) return answer(lines.cannotHear)
         if (text.isEmpty()) return face.react(Mood.HAPPY, 1500) // nobody spoke: just smile
+        val before = lastSaid?.takeIf { SystemClock.uptimeMillis() - lastSaidAt < GO_ON_MS }
+        lastSaid = null
         val danger = dangerIn(text)
         serious = danger != null
         danger?.let { return answer(if (it == Danger.EMERGENCY) lines.emergency else lines.selfHarm) }
-        parseReminder(text, LocalDateTime.now())?.let { return remember(it) }
+        val meant = before?.let { followUp(text, it, LocalDateTime.now()) }
+        if (meant != null) Log.i(TAG, "goes on from ${before.topic}")
+        act(meant?.words ?: text, meant?.more == true)
+    }
+
+    private fun goOnFrom(topic: Topic, words: String) {
+        lastSaid = LastSaid(topic, words)
+        lastSaidAt = SystemClock.uptimeMillis()
+    }
+
+    /** Does or answers what [text] asks; [more] means the next headlines. */
+    private fun act(text: String, more: Boolean) {
+        parseReminder(text, LocalDateTime.now())?.let { return remember(it, text) }
         asksMessages(text, Messages.recent().isNotEmpty())?.let { return tellMore(it) }
         val command = parseCommand(text)
         Log.i(TAG, "command $command" + if (BuildConfig.DEBUG) " from \"$text\"" else "") // your words only in debug builds
@@ -282,12 +300,17 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             Command.FOCUS_START -> if (signals.focus == FocusPhase.FOCUS) answer(lines.focusAlready)
                 else startFocus(parseMinutes(text) ?: FOCUS_MIN)
             Command.FOCUS_STOP -> stopFocus()
-            Command.WEATHER -> lookUp({ Weather.ask(context, it) }) {
-                answer(weatherLine(it, asksTomorrow(text), language, asksFog(text)), keep = false)
+            Command.WEATHER -> {
+                goOnFrom(Topic.WEATHER, text)
+                lookUp({ Weather.ask(context, it) }) {
+                    answer(weatherLine(it, asksTomorrow(text), language, asksFog(text)), keep = false)
+                }
             }
             Command.NEWS -> {
+                goOnFrom(Topic.NEWS, text)
                 val newsLanguage = newsLanguage(text, language)
-                lookUp({ News.ask(context, newsLanguage == BuddyLanguage.ENGLISH, it) }) {
+                lookUp({ News.ask(context, newsLanguage == BuddyLanguage.ENGLISH, more, it) }) {
+                    if (it.isEmpty()) return@lookUp answer(lines.noMoreNews)
                     val news = newsText(it, newsLanguage)
                     face.show(news)
                     say(news, keep = false)
@@ -317,9 +340,9 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     }
 
     /** Shows what was asked for on a card, which only a tap can save, or asks for what's missing. */
-    private fun remember(asked: Asked) = when (asked) {
-        Asked.NoTime -> answer(lines.whatTime)
-        Asked.NoText -> answer(lines.whatNote)
+    private fun remember(asked: Asked, text: String) = when (asked) {
+        Asked.NoTime -> { goOnFrom(Topic.WHEN_TO_REMIND, text); answer(lines.whatTime) }
+        Asked.NoText -> { goOnFrom(Topic.WHAT_TO_NOTE, text); answer(lines.whatNote) }
         Asked.Look -> answer(lines.inSettings)
         is Asked.Keep -> {
             Log.i(TAG, "card shown")
@@ -442,6 +465,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         answerFromCode(text, lines)?.let { return answer(it) }
         face.imagining = wantsStory(text)
         if (face.imagining) {
+            goOnFrom(Topic.STORY, text)
             val stories = context.getSharedPreferences("stories", Context.MODE_PRIVATE)
             pickTale(text, stories.getInt(KEY_NEXT_TALE, 0))?.let { i ->
                 stories.edit().putInt(KEY_NEXT_TALE, i + 1).apply() // every tale once before any comes again
@@ -554,6 +578,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         private const val KEY_NEXT_TALE = "next"
         private const val KEY_NEXT_STARTER = "next_starter"
         private const val TALK_FIRST_MS = 30 * 60_000L
+        private const val GO_ON_MS = 2 * 60_000L
         private const val CARD_MS = 60_000L // an unsaved card doesn't stay up all night
         private val CALL_MODES = setOf(
             AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION,
