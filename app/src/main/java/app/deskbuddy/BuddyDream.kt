@@ -11,7 +11,7 @@ class BuddyDream : DreamService() {
         super.onAttachedToWindow()
         isInteractive = true // touches go to Kubo instead of ending the dream
         isFullscreen = true
-        buddy = Buddy(this) { faceDown -> isScreenBright = !faceDown }
+        buddy = Buddy(this) { dark -> isScreenBright = !dark }
         setContentView(buddy.view)
     }
 
