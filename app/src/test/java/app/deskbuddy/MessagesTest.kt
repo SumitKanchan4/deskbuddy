@@ -29,11 +29,13 @@ class MessagesTest {
     }
 
     @Test
-    fun saysWhoWrote() {
-        fun said(vararg names: String) = BuddyLanguage.entries.map { Lines.of(it).wrote(names.toList()) }
-        assertEquals(listOf("सुनिए! Priya का संदेश आया है।", "सुनिए! Priya का message आया है।", "Hey! Priya sent you a message."), said("Priya"))
-        assertEquals(listOf("सुनिए! Priya, माँ और Rahul के संदेश आए हैं।", "सुनिए! Priya, माँ और Rahul के messages आए हैं।",
-            "Hey! Priya, माँ and Rahul sent you messages."), said("Priya", "माँ", "Rahul"))
+    fun saysOnlyWhereAMessageCame() {
+        fun said(vararg apps: String?) = BuddyLanguage.entries.map { Lines.of(it).wrote(apps.toList()) }
+        assertEquals(listOf("सुनिए! WhatsApp पर एक संदेश आया है।", "सुनिए! WhatsApp पर एक message आया है।", "Hey! You have a message on WhatsApp."), said("WhatsApp"))
+        assertEquals("सुनिए! WhatsApp और Gmail पर 3 messages आए हैं।", said("WhatsApp", "Gmail", "WhatsApp")[1])
+        assertEquals("Hey! You have 2 messages on WhatsApp.", said("WhatsApp", "WhatsApp")[2])
+        assertEquals(listOf("सुनिए! एक संदेश आया है।", "सुनिए! एक message आया है।", "Hey! You have a message."), said(null))
+        assertEquals("Hey! You have 2 messages.", said("WhatsApp", null)[2])
     }
 
     @Test

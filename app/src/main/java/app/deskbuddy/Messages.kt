@@ -9,8 +9,8 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 
-/** Who wrote, and when. Never what: DeskBuddy doesn't look at the text at all. */
-data class Message(val from: String, val at: Long)
+/** Who wrote, when, and in which app, if Kubo knows its name. Never what: DeskBuddy doesn't look at the text at all. */
+data class Message(val from: String, val at: Long, val app: String? = null)
 
 /**
  * The people whose messages Kubo tells you about, picked by you from the names in your notifications, so it never needs
@@ -50,7 +50,7 @@ object Messages {
         val buddy = Buddy.onScreen ?: return
         if (message.from !in people(context) || !burst.isNew(message)) return
         Log.i("DeskBuddy", "someone important wrote")
-        buddy.messageFrom(message.from)
+        buddy.messageOn(message.app)
     }
 }
 
@@ -65,6 +65,12 @@ internal class Burst {
         return true
     }
 }
+
+/** Apps go by a name you'd say. Android hides the names of other apps from DeskBuddy, so any other is just "a message". */
+private val APPS = mapOf(
+    "com.whatsapp" to "WhatsApp", "com.whatsapp.w4b" to "WhatsApp", "com.google.android.gm" to "Gmail", "com.google.android.apps.messaging" to "SMS",
+    "org.telegram.messenger" to "Telegram", "com.instagram.android" to "Instagram", "com.facebook.orca" to "Messenger", "org.thoughtcrime.securesms" to "Signal",
+)
 
 private const val BURST_MS = 2 * 60_000L
 
@@ -96,6 +102,6 @@ class MessageListener : NotificationListenerService() {
             n.category == Notification.CATEGORY_MESSAGE || n.category == Notification.CATEGORY_EMAIL -> extras.getCharSequence(Notification.EXTRA_TITLE)
             else -> null
         }
-        cleanName(name)?.let { Message(it, last?.timestamp ?: if (n.`when` > 0) n.`when` else sbn.postTime) }
+        cleanName(name)?.let { Message(it, last?.timestamp ?: if (n.`when` > 0) n.`when` else sbn.postTime, APPS[sbn.packageName]) }
     }.getOrNull()
 }

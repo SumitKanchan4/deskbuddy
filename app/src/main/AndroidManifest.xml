@@ -64,11 +64,11 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:turnScreenOn="true" />
 
-        <!-- Tells Kubo who wrote to you, after the explanation in SettingsActivity and your yes in Android's settings. Silent and lasting notifications stay out. -->
+        <!-- Tells Kubo that someone important wrote to you, after the explanation in SettingsActivity and your yes in Android's settings. Silent and lasting notifications stay out. -->
         <service
             android:name=".MessageListener"
             android:exported="false"
-            android:label="DeskBuddy: who wrote"
+            android:label="DeskBuddy: messages"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

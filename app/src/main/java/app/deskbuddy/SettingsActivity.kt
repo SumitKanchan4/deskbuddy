@@ -91,7 +91,7 @@ class SettingsActivity : Activity() {
             }
             addView(storiesButton)
             messagesButton = Button(context).apply {
-                text = "Let $BUDDY_NAME tell you who wrote"
+                text = "Let $BUDDY_NAME tell you about messages"
                 setOnClickListener { explainMessages() }
             }
             addView(messagesButton)
@@ -268,7 +268,7 @@ class SettingsActivity : Activity() {
                     "notification access, which lets an app see every notification on this phone.\n\n" +
                     "• DeskBuddy takes only the sender's name and the time from messages, and doesn't look at the text.\n" +
                     "• You choose the people. Only their names are saved, on this phone, and nothing is sent anywhere.\n" +
-                    "• $BUDDY_NAME says and shows the name also when the phone is locked, so others in the room may notice.\n\n" +
+                    "• $BUDDY_NAME says only that a message came and in which app, not who wrote, because others may be in the room.\n\n" +
                     "Turn it on in the page that opens next. If Android calls it a restricted setting, open Settings > Apps > DeskBuddy, tap the " +
                     "three dots and allow restricted settings first. You can turn it off on the same page at any time."
             )
@@ -427,9 +427,9 @@ class SettingsActivity : Activity() {
             "News: " + (if (hasNewsKey) "three headlines from Indian publishers through Currents, looked up when you ask.\n"
             else "off. Use the button below to add your own free key.\n") +
             "Messages: " + when {
-                !seesMessages -> "off. Use the button below to let $BUDDY_NAME tell you who wrote.\n"
+                !seesMessages -> "off. Use the button below to let $BUDDY_NAME tell you about messages.\n"
                 Messages.people(this).isEmpty() -> "on, but you haven't chosen anyone yet. Use the button below.\n"
-                else -> "$BUDDY_NAME tells you when one of your important people writes, never what. Aloud from 8 in the morning to 10 at night, else only on the " +
+                else -> "$BUDDY_NAME tells you when one of your important people writes, but not who or what. Aloud from 8 in the morning to 10 at night, else only on the " +
                     "screen. Android's settings for notification access turn it off.\n"
             } +
             "Internet: used only for the weather, the news and the model download.\n" +
