@@ -3,7 +3,7 @@ package app.deskbuddy
 import java.time.LocalDateTime
 
 /** What Kubo last talked about, if you can go on from there without saying it all again. */
-enum class Topic { WEATHER, MEETINGS, NEWS, STORY, STARTER, WHEN_TO_REMIND, WHAT_TO_NOTE }
+enum class Topic { WEATHER, MEETINGS, NEWS, STORY, STARTER, BRIEF, WHEN_TO_REMIND, WHAT_TO_NOTE }
 
 /** The [words] that led to [topic]. */
 data class LastSaid(val topic: Topic, val words: String)
@@ -32,6 +32,7 @@ fun followUp(heard: String, last: LastSaid, now: LocalDateTime): Meant? {
             else -> null
         }
         Topic.STORY, Topic.STARTER -> if (only(MORE_TALK) && words.any(MORE::matches)) Meant(last.words) else null
+        Topic.BRIEF -> if (saysYes(heard)) Meant(last.words) else null
         Topic.WHEN_TO_REMIND -> "$heard ${last.words}".takeIf {
             parseReminder(heard, now) == null && (parseReminder(it, now) is Asked.Keep || TIME_TALK.containsMatchIn(t) && words.size <= 6)
         }?.let { Meant(it) }

@@ -67,4 +67,13 @@ class MotionDetectorTest {
         feed(60) { Triple(25f, 0f, g) }
         assertTrue(feed(1000, faceUp).isEmpty())
     }
+
+    @Test
+    fun liftedFromTheDesk() {
+        assertTrue(feed(4000, faceUp).isEmpty())
+        assertTrue("a knock isn't a lift", feed(100) { Triple(4f, 0f, g) }.isEmpty() && feed(500, faceUp).isEmpty())
+        val inHand = { _: Long -> Triple(0f, 6.9f, 6.9f) }
+        assertEquals(listOf(Event.LIFTED), feed(2000, inHand).map { it.first })
+        assertTrue("held still, it's lifted no more", feed(5000, inHand).isEmpty())
+    }
 }

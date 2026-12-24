@@ -93,11 +93,6 @@ fun meetingLine(meetings: List<Meeting>, ask: MeetingAsk, names: Boolean, now: L
     val toCome = meetings.filter { it.begin.isAfter(now) && (ask.day == null || it.begin.toLocalDate() == ask.day) }
     val english = language == BuddyLanguage.ENGLISH
     val word = if (language == BuddyLanguage.HINDI) "मीटिंग" else "meeting"
-    fun day(date: LocalDate) = when (date) {
-        today -> if (english) "today" else "आज"
-        today.plusDays(1) -> if (english) "tomorrow" else "कल"
-        else -> date.dayOfWeek.getDisplayName(TextStyle.FULL, if (english) Locale.ENGLISH else Locale.forLanguageTag("hi-IN")).let { if (english) "on $it" else "$it को" }
-    }
     val unlock = if (!ask.name || names || toCome.isEmpty()) "" else PAUSE + when (language) {
         BuddyLanguage.HINDI -> "नाम सुनने के लिए पहले फ़ोन अनलॉक कर दीजिए।"
         BuddyLanguage.HINGLISH -> "नाम सुनने के लिए पहले phone unlock कर दीजिए।"
@@ -106,18 +101,33 @@ fun meetingLine(meetings: List<Meeting>, ask: MeetingAsk, names: Boolean, now: L
     if (ask.day == null) {
         val next = toCome.firstOrNull() ?: return if (english) "You have no meetings in the next seven days." else "अगले सात दिन में कोई $word नहीं है।"
         val name = next.name.takeIf { names }
-        val at = "${day(next.begin.toLocalDate())} ${timeWords(next.begin, english)}"
+        val at = "${dayWords(next.begin.toLocalDate(), today, language)} ${timeWords(next.begin, english)}"
         return (if (english) "Your next meeting is $at" else "आपकी अगली $word $at है") + (name?.let { ": $it" } ?: if (english) "." else "।") + unlock
     }
-    val on = day(ask.day)
+    val on = dayWords(ask.day, today, language)
     if (toCome.isEmpty()) return if (english) "You have no ${if (ask.day == today) "more " else ""}meetings $on." else "$on ${if (ask.day == today) "अब " else ""}कोई $word नहीं है।"
-    val all = toCome.map { m -> timeWords(m.begin, english) + m.name.takeIf { names }?.let { ", $it" }.orEmpty() }
-    val count = toCome.size
+    return dayLine(toCome.map { m -> m.begin to m.name.takeIf { names } }, on, word, language) + unlock
+}
+
+/** "आज", "on Monday". */
+internal fun dayWords(day: LocalDate, today: LocalDate, language: BuddyLanguage): String {
+    val english = language == BuddyLanguage.ENGLISH
+    return when (day) {
+        today -> if (english) "today" else "आज"
+        today.plusDays(1) -> if (english) "tomorrow" else "कल"
+        else -> day.dayOfWeek.getDisplayName(TextStyle.FULL, if (english) Locale.ENGLISH else Locale.forLanguageTag("hi-IN")).let { if (english) "on $it" else "$it को" }
+    }
+}
+
+/** How many of [word] there are on a day, and when each is, with its name if it has one here. */
+internal fun dayLine(items: List<Pair<LocalDateTime, String?>>, on: String, word: String, language: BuddyLanguage): String {
+    val english = language == BuddyLanguage.ENGLISH
+    val count = items.size
     return when {
-        english -> "You have $count meeting${if (count == 1) "" else "s"} $on: "
-        language == BuddyLanguage.HINDI -> "$on ${hindiNumber(count)} मीटिंग ${if (count == 1) "है" else "हैं"}: "
-        else -> "$on ${if (count == 1) "एक meeting है" else "$count meetings हैं"}: "
-    } + all.joinToString(PAUSE) + unlock
+        english -> "You have $count $word${if (count == 1) "" else "s"} $on: "
+        language == BuddyLanguage.HINDI -> "$on ${hindiNumber(count)} $word ${if (count == 1) "है" else "हैं"}: "
+        else -> "$on ${if (count == 1) "एक $word है" else "$count ${word}s हैं"}: "
+    } + items.joinToString(PAUSE) { (at, name) -> timeWords(at, english) + name?.let { ", $it" }.orEmpty() }
 }
 
 /** "शाम साढ़े चार बजे", "सुबह नौ बजकर दस मिनट पर", "at 4:30 in the afternoon". Hinglish says times in Hindi too. */

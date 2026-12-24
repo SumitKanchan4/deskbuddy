@@ -463,6 +463,8 @@ class SettingsActivity : Activity() {
             "• Weather: ask “how's the weather?” or “will it rain tomorrow?”\n" +
             "• News: say “aaj ki news sunao” for Hindi news, or “what's the news?” for Indian news in English\n" +
             "• Meetings: ask “meri agli meeting kab hai?” or “kal koi meeting hai?”\n" +
+            "• Briefs: from 5 in the morning, once the room is lit and you touch, lift or talk to $BUDDY_NAME, it offers the day's weather, meetings, " +
+            "reminders and news. After 8 in the evening it offers tomorrow's. Say “haan” to hear it. It asks only once, or say “aaj ka brief sunao” at any time\n" +
             "• Going on: after the weather or your meetings ask “aur kal?”, after the news or a story say “ek aur”\n" +
             "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes” or “note this, buy milk”, then tap Save on the " +
             "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
