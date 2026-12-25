@@ -542,7 +542,9 @@ class FaceView(context: Context) : View(context) {
         val hop = if (mood == Mood.HAPPY) abs(sin(t * 6f)) * s * 0.03f else 0f
         pictures.forEachIndexed { i, picture ->
             c.save()
-            c.translate(cx + (if (i % 2 == 0) -1 else 1) * s * 0.38f, cy - s * 0.27f - hop)
+            // Kept on the screen when Kubo looks aside, unless the whole face slides away.
+            val x = (cx - slide + (if (i % 2 == 0) -1 else 1) * s * 0.38f).coerceIn(s * 0.07f, width - s * 0.07f) + slide
+            c.translate(x, cy - s * 0.27f - hop)
             c.rotate(sin(t * 1.3f + i) * 8f)
             c.drawText(picture, 0f, 0f, picturePaint)
             c.restore()
