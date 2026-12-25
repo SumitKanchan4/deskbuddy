@@ -46,7 +46,7 @@ fun followUp(heard: String, last: LastSaid, now: LocalDateTime): Meant? {
  * to each other, and only what code understands counts.
  */
 fun surelyForKubo(heard: String, before: LastSaid?, recentMessages: Boolean, now: LocalDateTime) =
-    before != null && followUp(heard, before, now) != null || asksMessages(heard, recentMessages) != null ||
+    before != null && followUp(heard, before, now) != null || asksMessages(heard, recentMessages) != null || asksBrief(heard, now) != null ||
         parseReminder(heard, now) != null || parseCommand(heard) != null || dangerIn(heard) != null
 
 private const val SMALL = "और|एंड|अच्छा|फिर|तो|भी|का|के|की|लिए|क्या|बताओ|बताइए|बता|दो|दीजिए|सुनाओ|सुनाइए|सुना|प्लीज|टेल|मी"
