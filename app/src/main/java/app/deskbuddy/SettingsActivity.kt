@@ -477,6 +477,7 @@ class SettingsActivity : Activity() {
             "On a locked phone it uses only your name. Ask “mere baare mein kya yaad hai?”, and delete it with your notes\n" +
             "• Birthdays and festivals: say “meri behen Asha ka janmdin paanch March ko hai”, then tap Save. $BUDDY_NAME tells you on the day and in the brief the evening before, " +
             "without the name on a locked phone. It also wishes you on the big festivals\n" +
+            "• Mood: the more you talk and play, the happier $BUDDY_NAME gets, with a wider smile, more tricks, a dance and a warmer hello. After two or three quiet days it's its usual self again\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
             "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
             "• Lay it face down: $BUDDY_NAME hushes\n" +
