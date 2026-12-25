@@ -9,7 +9,7 @@ import kotlin.math.pow
 enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED, LISTENING, THINKING, SAD, SCARED, ANGRY, ALERT }
 
 /** The small silent things Kubo does by itself when it's left alone, and how long each takes. */
-enum class Antic(val ms: Long) { LOOK_AROUND(4000), FUNNY_FACE(3500), YAWN(3500), PEEK(5500), DANCE(4500) }
+enum class Antic(val ms: Long) { LOOK_AROUND(4000), FUNNY_FACE(3500), YAWN(3500), PEEK(5500), WINK(2500), SNEEZE(3500), BALL(7000), DANCE(4500) }
 
 /** What Kubo may do now: it dances only when it's glad. */
 fun anticsFor(joy: Joy) = Antic.entries.filter { it != Antic.DANCE || joy != Joy.USUAL }

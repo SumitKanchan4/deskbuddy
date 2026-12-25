@@ -736,6 +736,9 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         nextAntic -= ms
     }
 
+    /** Does [antic] now. For tests. */
+    internal fun play(antic: Antic) = face.play(antic)
+
     /** Anything that isn't a command. */
     private fun chat(text: String) {
         answerFromCode(text, lines)?.let { return answer(it) }
