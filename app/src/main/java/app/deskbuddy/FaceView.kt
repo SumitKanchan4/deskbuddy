@@ -276,8 +276,8 @@ class FaceView(context: Context) : View(context) {
             targetX = 0.5f // eyes up and away
             targetY = if (imagining && width > height) -0.4f else -0.9f // on the bubble, which is beside the face in landscape
         } else if (antic != null) {
-            targetX = if (antic != Antic.LOOK_AROUND || anticPart > 0.8f) 0f else if (anticPart < 0.4f) 2f * firstSide else -2f * firstSide
-            targetY = if (antic == Antic.YAWN) -0.8f else 0f
+            targetX = if (antic == Antic.BALL) 1.5f * ballX() else if (antic != Antic.LOOK_AROUND || anticPart > 0.8f) 0f else if (anticPart < 0.4f) 2f * firstSide else -2f * firstSide
+            targetY = when (antic) { Antic.YAWN -> -0.8f; Antic.BALL -> 0.6f; else -> 0f }
         } else if (!touching && now > nextGlance) {
             nextGlance = now + Random.nextLong(2500, 7000)
             if (mood == Mood.FOCUSED) {
@@ -302,7 +302,9 @@ class FaceView(context: Context) : View(context) {
         }
         lookX += (targetX - lookX) * k
         lookY += (targetY - lookY) * k
-        val wantOpen = if (antic == Antic.YAWN && anticPart in 0.15f..0.8f) 0.12f else when (mood) {
+        val wantOpen = if (antic == Antic.YAWN && anticPart in 0.15f..0.8f) 0.12f
+        else if (antic == Antic.SNEEZE) (if (anticPart < SNEEZE_AT) 0.45f else if (anticPart < SNEEZE_OVER) 0.05f else 1.2f)
+        else when (mood) {
             Mood.SLEEPY -> 0.2f
             Mood.SURPRISED, Mood.ALERT -> 1.2f
             Mood.QUIET -> 0.55f
@@ -360,11 +362,17 @@ class FaceView(context: Context) : View(context) {
         var cy = height / 2f + sin(t / 31f) * s * 0.03f + lookY * s * 0.04f
         if (mood == Mood.CHEERFUL) cy += sin(t * 2.2f) * s * 0.012f // a gentle bounce
         if (antic == Antic.DANCE) cy -= abs(sin(anticPart * 8 * PI.toFloat())) * s * 0.03f
+        if (antic == Antic.SNEEZE) cy += s * when { // slowly back, then a jolt forward
+            anticPart < SNEEZE_AT -> -0.05f * anticPart / SNEEZE_AT
+            anticPart < SNEEZE_OVER -> 0.06f
+            else -> 0f
+        }
         if (mood == Mood.DIZZY) cx += sin(t * 9f) * s * 0.015f // a wobble
         if (mood == Mood.ALERT) cy -= abs(sin(t * 6f)) * s * 0.025f // little hops
         if (mood == Mood.SCARED) cx += sin(t * 45f) * s * 0.006f // a shiver
 
         if (clock > 0.01f) drawClock(c, cx, cy + sin(t / 31f) * s * 0.06f, s) // wanders further, because it's there all night
+        if (antic == Antic.BALL) c.drawCircle(width / 2f + ballX() * s * 0.42f, height / 2f + s * (0.45f - 0.13f * abs(sin(anticPart * 7 * PI.toFloat()))), s * 0.025f, talkPaint.apply { alpha = 200 })
         if (!isClock()) drawFace(c, cx, cy, s, t, now, dim * (1f - clock))
         if (mood == Mood.THINKING && imagining) drawBubble(c, cx, cy, s, t)
         else if (!isClock() && mood !in PLAIN_FACED) drawPictures(c, cx, cy, s, t, dim * (1f - clock))
@@ -381,6 +389,9 @@ class FaceView(context: Context) : View(context) {
         // Drawing 90 times a second cost four times as much power as listening, so a resting face gets fewer frames.
         if (!resting()) postInvalidateOnAnimation() else postInvalidateDelayed(if (isClock()) CLOCK_FRAME_MS else RESTING_FRAME_MS)
     }
+
+    /** Where the ball is that Kubo watches: from one side to the other, back and out again. */
+    private fun ballX() = -firstSide * cos(anticPart * 3 * PI.toFloat())
 
     private fun isClock() = clock > 0.99f
 
@@ -418,7 +429,7 @@ class FaceView(context: Context) : View(context) {
             c.scale(1f + 0.35f * hearing, 1f + 0.35f * hearing) // the glow grows with your voice
             c.drawCircle(0f, 0f, s * 0.3f, glowPaint)
             c.restore()
-            when (mood) {
+            when (if (antic == Antic.WINK && side == firstSide && anticPart in 0.25f..0.7f) Mood.HAPPY else mood) {
                 Mood.HAPPY -> {
                     linePaint.strokeWidth = s * 0.05f
                     rect.set(ex - ew / 2, ey - ew * 0.3f, ex + ew / 2, ey + ew * 0.7f)
@@ -467,11 +478,16 @@ class FaceView(context: Context) : View(context) {
             talkPaint.alpha = 170
             rect.set(cx - s * (0.025f + 0.02f * gape), my - s * (0.01f + 0.05f * gape), cx + s * (0.025f + 0.02f * gape), my + s * (0.01f + 0.08f * gape))
             c.drawOval(rect, talkPaint)
+        } else if (antic == Antic.SNEEZE && anticPart < SNEEZE_AT) { // "ah, aah..."
+            val gape = anticPart / SNEEZE_AT
+            talkPaint.alpha = 170
+            rect.set(cx - s * 0.03f, my - s * 0.04f * gape, cx + s * 0.03f, my + s * (0.01f + 0.05f * gape))
+            c.drawOval(rect, talkPaint)
         } else if (antic == Antic.FUNNY_FACE) { // sticks its tongue out
             rect.set(cx - s * 0.03f, my - s * 0.02f, cx + s * 0.03f, my + s * 0.07f)
             c.drawRoundRect(rect, s * 0.03f, s * 0.03f, tonguePaint)
             c.drawLine(cx - s * 0.07f, my, cx + s * 0.07f, my, mouthPaint)
-        } else when (mood) {
+        } else when (if (antic == Antic.WINK) Mood.HAPPY else mood) {
             Mood.HAPPY -> {
                 rect.set(cx - s * 0.07f, my - s * 0.07f, cx + s * 0.07f, my + s * 0.03f)
                 c.drawArc(rect, 20f, 140f, false, mouthPaint)
@@ -564,6 +580,8 @@ class FaceView(context: Context) : View(context) {
     private companion object {
         val PLAIN_FACED = setOf(Mood.SLEEPY, Mood.QUIET, Mood.FOCUSED, Mood.ALERT, Mood.SAD) // no party then; the "!" and "z" need the room too
         const val BLINK_MS = 180L
+        const val SNEEZE_AT = 0.5f
+        const val SNEEZE_OVER = 0.65f
         const val PICTURE_S = 1.3f
         val PICTURES = listOf("🐰", "👑", "🐯", "🌙", "🐘", "🏰", "🐒", "⭐")
         const val RESTING_FRAME_MS = 33L // about 30 a second
