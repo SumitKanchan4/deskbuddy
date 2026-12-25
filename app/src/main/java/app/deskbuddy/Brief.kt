@@ -26,7 +26,7 @@ internal fun asksBrief(heard: String, now: LocalDateTime): LocalDate? {
 }
 
 private const val NICE = "है|आज|कल|का|की|तो|दो|दीजिए|प्लीज|अच्छा|ब्रीफ|मुझे|ना|गो|अहेड"
-private val YES = Regex("हां|हा|जी|यस|येस|या|ओके|ठीक|श्योर|शुअर|बिल्कुल|बिलकुल|जरूर|सुना|सुनाओ|सुनाइए|सुनाना|बता|बताओ|बताइए|बोलो|बोलिए")
+private val YES = Regex("हां|हा|जी|यस|येस|या|ओके|ठीक|श्योर|शुअर|बिल्कुल|बिलकुल|जरूर|सुना|सुनाओ|सुनाइए|सुनाना|बता|बताओ|बताइए|बोलो|बोलिए|पूछो|पूछिए")
 private val YES_TALK = Regex("${YES.pattern}|$NICE")
 
 /** A yes and nothing else, so "हां कल ऑफिस जाना है" said to someone else isn't one. */

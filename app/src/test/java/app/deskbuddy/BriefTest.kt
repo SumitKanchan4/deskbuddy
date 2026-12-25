@@ -33,8 +33,8 @@ class BriefTest {
 
     @Test
     fun takesOnlyAClearYes() {
-        val offered = LastSaid(Topic.BRIEF, "आज का ब्रीफ")
-        for (t in listOf("हाँ", "हां जी", "हाँ सुनाओ", "जी हाँ", "यस प्लीज", "ओके", "ठीक है", "हाँ बताइए")) {
+        val offered = LastSaid(Topic.OFFER, "आज का ब्रीफ")
+        for (t in listOf("हाँ", "हां जी", "हाँ सुनाओ", "जी हाँ", "यस प्लीज", "ओके", "ठीक है", "हाँ बताइए", "हाँ पूछिए")) {
             assertEquals(t, "आज का ब्रीफ", followUp(t, offered, morning)?.words)
             assertFalse(t, saysNo(t))
         }
@@ -42,6 +42,7 @@ class BriefTest {
         for (t in listOf("हां कल ऑफिस जाना है", "चाय बना दो", "कल", "है")) assertNull(t, followUp(t, offered, morning))
         assertTrue(surelyForKubo("हाँ", offered, false, morning) && !surelyForKubo("हाँ", null, false, morning))
         assertTrue(surelyForKubo("द्रीप सुनाओ", offered, false, morning) && !surelyForKubo("चाय बना दो", offered, false, morning))
+        assertTrue(surelyForKubo("नहीं", offered, false, morning) && !surelyForKubo("नहीं", null, false, morning)) // a no gets a smile
         assertEquals(today, asksBrief(offered.words, evening)) // the yes may come late
     }
 
