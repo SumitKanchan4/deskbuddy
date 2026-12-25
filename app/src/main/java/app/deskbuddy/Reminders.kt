@@ -6,8 +6,11 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.TemporalAdjusters
 
-/** Something Kubo heard that it could keep: a reminder for [at], or a note if there is no time. Nothing is kept before your tap. */
-data class Proposal(val text: String, val at: LocalDateTime?)
+/**
+ * Something Kubo heard that it could keep: a reminder for [at], or a note if there is no time. With [aboutYou] it's something
+ * to remember about you. Nothing is kept before your tap.
+ */
+data class Proposal(val text: String, val at: LocalDateTime?, val aboutYou: Boolean = false)
 
 /** What became of a request for a reminder or a note. */
 sealed interface Asked {
@@ -41,6 +44,8 @@ fun parseReminder(text: String, now: LocalDateTime): Asked? {
     taken[asked] = true
     for (i in asked + 1 until words.size) if (HELPERS.any(words[i]::startsWith)) taken[i] = true else break
     for (i in asked - 1 downTo 0) if (words[i] in BEFORE_ASKING) taken[i] = true else break
+
+    if (note != null && words[note] == "याद") factIn(words.indices.filterNot { taken[it] }.map { said[it] }, now.toLocalDate())?.let { return Asked.Keep(Proposal(it, null, aboutYou = true)) }
 
     val at = if (reminder == null) null else {
         if (words.any { it in REPEATING }) return Asked.NoTime // saving it once would look like a yes

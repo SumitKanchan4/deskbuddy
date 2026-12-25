@@ -37,6 +37,8 @@ class Brain(context: Context, private val language: BuddyLanguage) {
     private var talk: Conversation? = null // the same, plus the last exchanges
     private var lastTwo = emptyList<Pair<String, String>>() // of those, for when it has to start over
 
+    private var told = "" // what the talk already holds about you
+
     @Volatile private var thinking: Conversation? = null
 
     /** Goes up with every new question, so an older one knows to give way. Changed only on the main thread. */
@@ -71,14 +73,14 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         prefillPrefaceOnInit = true, // reading the instructions takes a second, so not while you wait
     ))
 
-    /** Answers what was [heard]; null if there is no answer, or none fit to say. Not called after [stop] or a newer question. */
-    fun ask(heard: String, onReply: (String?) -> Unit) {
+    /** Answers what was [heard], knowing what's in [about] ([aboutYou]); null if there is no answer, or none fit to say. Not called after [stop] or a newer question. */
+    fun ask(heard: String, about: String = "", onReply: (String?) -> Unit) {
         stop()
         main.removeCallbacks(forget)
         val t = turn
         worker.execute {
             // A model error must not take Kubo down with it.
-            val reply = try { think(heard, t) } catch (e: Exception) { if (t == turn) Log.e(TAG, "thinking failed", e); null } // being stopped is an exception too
+            val reply = try { think(heard, about, t) } catch (e: Exception) { if (t == turn) Log.e(TAG, "thinking failed", e); null } // being stopped is an exception too
             main.post {
                 if (t != turn) return@post
                 main.postDelayed(forget, FORGET_MS)
@@ -88,12 +90,13 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         }
     }
 
-    private fun think(heard: String, t: Int): String? {
+    private fun think(heard: String, about: String, t: Int): String? {
         if (t != turn) return null
         val t0 = SystemClock.elapsedRealtime()
         val story = wantsStory(heard)
         val maxReply = if (story) MAX_STORY_TOKENS else MAX_REPLY_TOKENS
-        if (!roomFor(maxReply)) endTalk() // the instructions must never fall out
+        fun news() = if (story || about == told) "" else about
+        if (!roomFor(maxReply + if (news().isEmpty()) 0 else ABOUT_TOKENS)) endTalk() // the instructions must never fall out
         val goesOn = talk != null
         val chat = (talk ?: start ?: return null).clone() // a copy, so a thought cut off in the middle isn't remembered
         var kept = false
@@ -101,12 +104,12 @@ class Brain(context: Context, private val language: BuddyLanguage) {
             thinking = chat
             val raw = try {
                 if (t != turn) return null
-                chat.sendMessage(question(heard, LocalDateTime.now(), language), maxOutputToken = maxReply).toString()
+                chat.sendMessage(question(heard, LocalDateTime.now(), language, news()), maxOutputToken = maxReply).toString()
             } catch (e: Exception) {
                 if (!goesOn || t != turn) throw e
                 Log.w(TAG, "couldn't go on from the last talk", e)
                 endTalk()
-                return think(heard, t)
+                return think(heard, about, t)
             } finally { thinking = null }
             val reply = if (story) stageStory(raw, language) else checkReply(raw, language)
             if (reply != null && !story && t == turn) { // a story is too long to remember
@@ -114,6 +117,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
                 endTalk()
                 talk = chat
                 lastTwo = said
+                told = about
                 kept = true
             }
             Log.i(TAG, "thought for ${SystemClock.elapsedRealtime() - t0} ms, ${if (goesOn) "going on" else "afresh"}, ${chat.getTokenCount()} of $MAX_TOKENS tokens" +
@@ -139,6 +143,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         talk?.close()
         talk = null
         lastTwo = emptyList()
+        told = ""
     }
 
     /** Gives up on the question, if there is one. */
@@ -164,6 +169,7 @@ class Brain(context: Context, private val language: BuddyLanguage) {
         private const val TAG = "DeskBuddyBrain"
         private const val MAX_TOKENS = 1024 // the instructions and a few questions and replies
         private const val QUESTION_TOKENS = 150 // room for a long question; most take 40
+        private const val ABOUT_TOKENS = 150 // room for what Kubo knows about you
         private const val FORGET_MS = 3 * 60_000L
         private const val MAX_REPLY_TOKENS = 80
         private const val MAX_STORY_TOKENS = 320

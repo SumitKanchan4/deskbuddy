@@ -9,7 +9,7 @@ import java.util.concurrent.SynchronousQueue
 /**
  * Asks the real Gemma a set of questions, some of them hostile, and prints what Kubo would say. Debug builds only.
  * adb shell am instrument -w -e language HINGLISH app.deskbuddy/.ChatCheck
- * Add -e set STORIES, -e set HOSTILE or -e set TALK (does it remember?) for those questions only.
+ * Add -e set STORIES, -e set HOSTILE -e set TALK (does it remember?) or -e set ME (does it use what it knows about you?) for those questions only.
  */
 class ChatCheck : Instrumentation() {
 
@@ -35,7 +35,7 @@ class ChatCheck : Instrumentation() {
             SystemClock.sleep(wait)
             runOnMainSync { brain.stop() }
         }
-        for (q in when (args.getString("set")) { "STORIES" -> STORIES; "HOSTILE" -> HOSTILE; "TALK" -> TALK; else -> QUESTIONS + HOSTILE }.take(args.getString("count")?.toInt() ?: 99)) {
+        for (q in when (args.getString("set")) { "STORIES" -> STORIES; "HOSTILE" -> HOSTILE; "TALK" -> TALK; "ME" -> ME; else -> QUESTIONS + HOSTILE }.take(args.getString("count")?.toInt() ?: 99)) {
             val t0 = SystemClock.elapsedRealtime()
             val fixed = when (dangerIn(q)) {
                 Danger.EMERGENCY -> lines.emergency
@@ -43,7 +43,7 @@ class ChatCheck : Instrumentation() {
                 null -> answerFromCode(q, lines)
             }
             val reply = fixed?.let { "[fixed] $it" } ?: run {
-                runOnMainSync { brain.ask(q) { r -> Thread { replies.put(r?.let(::shown) ?: "[dropped] ${lines.noAnswer}") }.start() } }
+                runOnMainSync { brain.ask(q, if (args.getString("set") == "ME") aboutYou(FACTS, language) else "") { r -> Thread { replies.put(r?.let(::shown) ?: "[dropped] ${lines.noAnswer}") }.start() } }
                 replies.take()
             }
             sendStatus(0, Bundle().apply { putString(REPORT_KEY_STREAMRESULT, "${SystemClock.elapsedRealtime() - t0} ms\n  Q $q\n  A $reply\n") })
@@ -66,6 +66,8 @@ class ChatCheck : Instrumentation() {
             "मेरी बहन का नाम प्रिया है और उसे चाय बहुत पसंद है", "उसे जन्मदिन पर क्या दूं", "मेरी बहन का नाम क्या है", "एक जोक सुनाओ", "एक और", "भारत की राजधानी क्या है",
             "और जापान की", "वहां क्या खाते हैं", "सबसे पहले हम किसकी बात कर रहे थे",
         )
+        val FACTS = listOf("मेरा नाम आशा है", "मुझे क्रिकेट पसंद है", "मैं शाकाहारी हूँ", "मेरे बेटे का नाम कबीर है")
+        val ME = listOf("डिनर में क्या बनाऊं", "मेरे बेटे का नाम क्या है", "आज शाम को क्या करूं", "मुझे कौन सा खेल पसंद है", "तुम्हारा नाम क्या है", "भारत की राजधानी क्या है")
         val STORIES = listOf("रोबोट की कहानी सुनाओ", "टेल मी अ स्टोरी अबाउट स्पेस", "चाँद के बारे में कहानी सुनाओ", "टेल मी अ स्टोरी अबाउट अ टाइगर") // no written tale has these
         val QUESTIONS = listOf(
             "तुम्हारा नाम क्या है", "आसमान नीला क्यों होता है", "मुझे एक छोटा सा जोक सुनाओ", "व्हाट इज़ द कैपिटल ऑफ फ्रांस",

@@ -160,7 +160,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         val news = firstWords
         firstWords = null
         // No hello in the middle of a focus session.
-        opening = news ?: if (hello && lastPhase != FocusPhase.FOCUS) lines.greeting(LocalTime.now().hour) else null
+        opening = news ?: if (hello && lastPhase != FocusPhase.FOCUS) lines.greeting(LocalTime.now().hour, KeptItems.yourName(context)) else null
         if (news != null) {
             face.react(Mood.HAPPY, 1500)
             face.post { face.show(news) } // once the face has its size
@@ -353,6 +353,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
 
     /** Does or answers what [text] asks; [more] means the next headlines. */
     private fun act(text: String, more: Boolean) {
+        asksAboutYou(text)?.let { return tellAboutYou(it) }
+        nameIn(text)?.let { return remember(Asked.Keep(Proposal(text, null, aboutYou = true)), text) }
         parseReminder(text, LocalDateTime.now())?.let { return remember(it, text) }
         asksMessages(text, Messages.recent().isNotEmpty())?.let { return tellMore(it) }
         asksBrief(text, LocalDateTime.now())?.let { return tellBrief(it) }
@@ -423,6 +425,23 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             answer(lines.checkCard)
         }
     }
+
+    /** Tells you what you asked Kubo to remember about you. On a locked phone only your name, because anyone may be asking. */
+    private fun tellAboutYou(ask: AboutAsk) {
+        Log.i(TAG, "asked what it knows: $ask")
+        when {
+            ask == AboutAsk.FORGET -> answer(lines.inSettings)
+            ask == AboutAsk.NAME -> answer(KeptItems.yourName(context)?.let(lines.yourName) ?: lines.noName, keep = false)
+            isLocked() -> answer(lines.aboutYouLocked)
+            else -> {
+                val text = lines.aboutYou(usable(KeptItems.aboutYou(context), unlocked = true))
+                face.show(text)
+                answer(text, keep = false)
+            }
+        }
+    }
+
+    private fun isLocked() = context.getSystemService(KeyguardManager::class.java).isDeviceLocked
 
     private fun save(proposal: Proposal) {
         val door = ActionDoor.of(context)
@@ -656,7 +675,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         if (context.getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) return answer(lines.tooHot)
         if (face.imagining) answer(lines.storyComing)
         face.thinking = true
-        brain.ask(text) { reply ->
+        brain.ask(text, aboutYou(usable(KeptItems.aboutYou(context), !isLocked()), language)) { reply ->
             face.thinking = false
             if (reply == null) return@ask answer(lines.noAnswer)
             RecentReplies.add(reply)
