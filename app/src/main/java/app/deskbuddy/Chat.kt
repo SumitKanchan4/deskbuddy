@@ -281,7 +281,7 @@ private val DIVIDE = setOf("भाग", "भागा", "बटा", "डिव�
 private val LINKING = setOf("को", "से", "में", "बाय", "बाई", "का")
 private val SCALES = mapOf("सौ" to 100L, "हंड्रेड" to 100L, "हजार" to 1000L, "थाउजेंड" to 1000L, "लाख" to 100_000L, "करोड" to 10_000_000L)
 
-private fun isNumber(word: String) = word in NUMBERS || word in SCALES || word.length <= 9 && word.isNotEmpty() && word.all { it in '0'..'9' }
+internal fun isNumber(word: String) = word in NUMBERS || word in SCALES || word.length <= 9 && word.isNotEmpty() && word.all { it in '0'..'9' }
 
 /** "दो हज़ार पाँच सौ", "ट्वेंटी फाइव", "40"; null if the words don't make one number. */
 internal fun wholeNumber(words: List<String>): Long? {

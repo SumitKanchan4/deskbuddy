@@ -67,6 +67,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var lastAntic: Antic? = null
     private var lastSaid: LastSaid? = null // what you can go on from without saying it all again
     private var lastSaidAt = 0L
+    private var quiz: Quiz? = null // goes on while it's also what Kubo last talked about
     private var nextAntic = 0L
     private var meetings = emptyList<Meeting>()
     private var dressedAt = 0L // when Kubo last looked what day it is, 0 for never
@@ -104,7 +105,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             if (!busy) offerBrief()
             face.keepScreenOn = busy || signals.focus != FocusPhase.IDLE
             if (busy || serious || !canPlay(signals)) touched() else keepCompany()
-            handler.postDelayed(this, 1000)
+            // Short answers come fast, so the mic mustn't open late.
+            handler.postDelayed(this, if (invite == Invite.ASKED) 200 else 1000)
         }
     }
 
@@ -294,8 +296,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         Log.i(TAG, "listens on, $inARow in a row")
         ears.listen(wakeFirst = false, onOpen = { face.listening = true }) { text ->
             stopListening()
-            if (text.isNullOrEmpty()) return@listen // nobody spoke, so the talk is over
-            if (invited != Invite.ANSWERED && !surelyForKubo(text, lastSaid, Messages.recent().isNotEmpty(), LocalDateTime.now()))
+            if (text == null || text.isEmpty() && playing() == null) return@listen // nobody spoke, so the talk is over
+            if (invited != Invite.ANSWERED && playing() == null && !surelyForKubo(text, lastSaid, Messages.recent().isNotEmpty(), LocalDateTime.now()))
                 return@listen Unit.also { Log.i(TAG, "heard something, but not for Kubo") }
             onHeard(text)
         }
@@ -331,7 +333,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
 
     internal fun onHeard(text: String?) {
         if (text == null) return answer(lines.cannotHear)
-        if (text.isEmpty()) return face.react(Mood.HAPPY, 1500) // nobody spoke: just smile
+        val quiz = playing()
+        if (text.isEmpty()) return if (quiz != null) goOnWith(quiz, quiz.silence()) else face.react(Mood.HAPPY, 1500) // nobody spoke: just smile
         invite = Invite.ANSWERED // unless what follows ends the talk
         val before = lastSaid?.takeIf { SystemClock.uptimeMillis() - lastSaidAt < GO_ON_MS }
         lastSaid = null
@@ -342,6 +345,10 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         if (before?.topic == Topic.OFFER && saysNo(text)) {
             invite = Invite.NONE
             return face.react(Mood.HAPPY, 1500)
+        }
+        if (quiz != null) {
+            if (BuildConfig.DEBUG) Log.i(TAG, "quiz answer \"$text\"") // to learn how answers get written
+            quiz.reply(text, LocalDateTime.now())?.let { return goOnWith(quiz, it) }
         }
         val meant = before?.let { followUp(text, it, LocalDateTime.now()) }
         if (meant != null) Log.i(TAG, "goes on from ${before.topic}")
@@ -391,7 +398,10 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
                 face.react(Mood.QUIET, 3000)
                 update { copy(hushed = true) }
             }
-            null -> asksTreat(text)?.let(::tellTreat) ?: chat(text)
+            null -> {
+                val treat = asksTreat(text)
+                if (treat != null) tellTreat(treat) else if (asksQuiz(text)) startQuiz() else chat(text)
+            }
         }
     }
 
@@ -682,6 +692,26 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         answer(nextOf(treats(kind, language), "next_$kind"), keep = false)
     }
 
+    private fun startQuiz() {
+        Log.i(TAG, "starts a quiz")
+        val game = Quiz(language) { nextOf(QUESTIONS, "next_question") }
+        quiz = game
+        goOnWith(game, game.begin())
+    }
+
+    /** The quiz you're in the middle of, if any. */
+    private fun playing() = quiz?.takeIf { lastSaid?.topic == Topic.QUIZ && SystemClock.uptimeMillis() - lastSaidAt < GO_ON_MS }
+
+    /** Says and shows what comes next in [game], and opens the mic for your answer whatever the setting, or there'd be no game. */
+    private fun goOnWith(game: Quiz, text: String) {
+        if (game.over) quiz = null
+        goOnFrom(if (game.over) Topic.TREAT else Topic.QUIZ, QUIZ_ASK) // "एक और" plays another
+        invite = if (game.over) Invite.ANSWERED else Invite.ASKED
+        face.imagining = false
+        face.show(text)
+        answer(text, keep = false)
+    }
+
     /** The next of [all], every one once before any comes again. [key] is where the count is kept. */
     private fun <T> nextOf(all: List<T>, key: String): T {
         val store = context.getSharedPreferences("stories", Context.MODE_PRIVATE)
@@ -803,7 +833,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
 
     /**
      * Whether the mic opens when Kubo has finished speaking: not, after an answer to you, after it spoke first, or after it
-     * asked if you want your brief or a joke. That last one opens it even with the setting off, or your yes would go unheard.
+     * asked if you want your brief or a joke, or a quiz question. That last one opens it even with the setting off, or your yes would go unheard.
      */
     private enum class Invite { NONE, ANSWERED, SPOKE_FIRST, ASKED }
 
