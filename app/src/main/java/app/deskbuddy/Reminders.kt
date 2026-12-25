@@ -4,19 +4,35 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 /**
  * Something Kubo heard that it could keep: a reminder for [at], or a note if there is no time. With [aboutYou] it's something
  * to remember about you. Nothing is kept before your tap.
  */
-data class Proposal(val text: String, val at: LocalDateTime?, val aboutYou: Boolean = false)
+data class Proposal(val text: String, val at: LocalDateTime?, val aboutYou: Boolean = false, val repeat: Repeat? = null)
+
+/** How often a reminder comes back. */
+enum class Repeat(val days: Long) { DAILY(1), WEEKLY(7) }
+
+/** When a reminder first due [at] comes on [day], or null if it doesn't. */
+fun comesOn(day: LocalDate, at: LocalDateTime, repeat: Repeat?): LocalDateTime? {
+    val since = ChronoUnit.DAYS.between(at.toLocalDate(), day)
+    return at.plusDays(since).takeIf { since == 0L || repeat != null && since > 0 && since % repeat.days == 0L }
+}
+
+/** The first time after [now] that a reminder due [at] comes again. */
+fun nextAfter(now: LocalDateTime, at: LocalDateTime, repeat: Repeat): LocalDateTime =
+    generateSequence(at) { it.plusDays(repeat.days) }.first { it.isAfter(now) }
 
 /** What became of a request for a reminder or a note. */
 sealed interface Asked {
     data class Keep(val proposal: Proposal) : Asked
     /** A reminder without a time Kubo understands. */
     data object NoTime : Asked
+    /** Again and again, but not simply every day or on one day of the week. */
+    data object TooOften : Asked
     /** "Note this", and nothing after it. */
     data object NoText : Asked
     /** To see or delete what is kept, which the settings are for. */
@@ -47,15 +63,39 @@ fun parseReminder(text: String, now: LocalDateTime): Asked? {
 
     if (note != null && words[note] == "याद") factIn(words.indices.filterNot { taken[it] }.map { said[it] }, now.toLocalDate())?.let { return Asked.Keep(Proposal(it, null, aboutYou = true)) }
 
+    var repeat: Repeat? = null
     val at = if (reminder == null) null else {
-        if (words.any { it in REPEATING }) return Asked.NoTime // saving it once would look like a yes
-        whenSaid(words, taken, now) ?: return if (look) Asked.Look else Asked.NoTime
+        if (words.any { it in REPEATING }) {
+            repeat = howOften(words, taken) ?: return Asked.TooOften // saving it once would look like a yes
+            if (clock(words) == null && words.none { it in PARTS }) return Asked.NoTime
+        }
+        if ("तारीख" in words) return Asked.NoTime // no dates yet
+        val first = whenSaid(words, taken, now) ?: return if (look) Asked.Look else Asked.NoTime
+        // "हर सोमवार शाम छह बजे", said on a Monday morning, starts today.
+        if (repeat == Repeat.WEEKLY && first.minusDays(7).isAfter(now)) first.minusDays(7) else first
     }
     val left = words.indices.filterNot { taken[it] }.dropWhile { words[it] in LEADING }.dropLastWhile { words[it] in TRAILING }
     var what = left.joinToString(" ") { said[it] }.trim('।', ',', '.', '?', '!', ' ').take(MAX_TEXT)
     // Without its "की याद", "दूध लाने" has to become "दूध लाना".
     if (what.endsWith("ने") && words.getOrNull(left.last() + 1) in setOf("की", "का", "के")) what = what.dropLast(1) + "ा"
-    return if (note != null && what.isEmpty()) Asked.NoText else Asked.Keep(Proposal(what, at))
+    return if (note != null && what.isEmpty()) Asked.NoText else Asked.Keep(Proposal(what, at, repeat = repeat))
+}
+
+/** Every day or on one day of the week, or null if it's anything else, like every month. Marks the words that say so in [taken]. */
+private fun howOften(words: List<String>, taken: BooleanArray): Repeat? {
+    val weekdays = words.mapNotNull { word -> WEEKDAYS.entries.firstOrNull { word.startsWith(it.key) }?.value }.distinct()
+    if (weekdays.size > 1 || words.mapNotNull { PARTS[it] }.distinct().size > 1) return null // one reminder has one time
+    for ((i, word) in words.withIndex()) {
+        if (word !in REPEATING) continue
+        taken[i] = true
+        if (word !in EVERY) continue
+        val next = words.getOrNull(i + 1).orEmpty()
+        if (next in EACH_DAY || next in EACH_WEEK) taken[i + 1] = true
+        else if (next !in REPEATING && next !in PARTS && WEEKDAYS.keys.none(next::startsWith)) return null
+        if (next in EACH_WEEK && weekdays.isEmpty()) return null
+    }
+    if ("वीकली" in words && weekdays.isEmpty()) return null
+    return if (weekdays.isEmpty()) Repeat.DAILY else Repeat.WEEKLY
 }
 
 /** The moment [words] name, if it's clear and still to come. Marks the words that name it in [taken]. */
@@ -91,7 +131,7 @@ private fun whenSaid(words: List<String>, taken: BooleanArray, now: LocalDateTim
         part = p ?: part
         days = d ?: days
         weekday = w ?: weekday
-        take(i, if (words.getOrNull(i + 1) in setOf("को", "में")) i + 1 else i)
+        take(i, if (words.getOrNull(i + 1) in setOf("को", "में", "से")) i + 1 else i)
         if (words.getOrNull(i - 1) in setOf("द", "दी", "दि") && words.getOrNull(i - 2) in IN) take(i - 2, i) else if (words.getOrNull(i - 1) in setOf("ऑन", "ओन")) take(i - 1, i)
     }
 
@@ -230,7 +270,10 @@ private val KEEP_VERBS = setOf("लो", "ले", "लेना", "दो", "�
 private val LEADING = setOf("मुझे", "मुझको", "मेरे", "मेरेको", "हमें", "हमे", "मैं", "प्लीज", "अरे", "जरा", "कि", "की", "के", "का", "को", "लिए", "मी", "टू", "टु", "दैट", "अबाउट", "फॉर", "फोर", "और", "एंड",
     "कैन", "यू", "यार", "क्या", "तुम", "आप", "पर", "में", "एट", "ऐट")
 private val TRAILING = setOf("की", "का", "के", "को", "कि", "लिए", "बारे", "में", "टू", "टु", "एट", "ऐट", "और", "एंड", "प्लीज", "मुझे", "मुझको", "यह", "ये", "इसे", "अ", "ए", "पर", "तो", "जरा", "मी", "इन", "ऑन")
-private val REPEATING = setOf("हर", "रोज", "रोजाना", "डेली", "एवरी", "एव्री", "एवरीडे", "प्रतिदिन", "वीकली", "तारीख")
+private val EVERY = setOf("हर", "एवरी", "एव्री", "एव्हरी")
+private val REPEATING = EVERY + setOf("रोज", "रोजाना", "डेली", "एवरीडे", "एव्रीडे", "प्रतिदिन", "वीकली")
+private val EACH_DAY = setOf("दिन", "डे")
+private val EACH_WEEK = setOf("हफ्ते", "हफ्ता", "सप्ताह", "वीक")
 
 private val LOOKING = setOf("क्या", "कौन", "कितने", "दिखाओ", "दिखा", "बताओ", "बता", "पढो", "सुनाओ", "लिस्ट", "शो", "रीड", "वॉट", "व्हाट", "कैंसल", "डिलीट", "हटा", "हटाओ", "मिटा", "मिटाओ")
 

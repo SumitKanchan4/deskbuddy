@@ -23,11 +23,9 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 import kotlin.random.Random
 
 /**
@@ -409,6 +407,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     /** Shows what was asked for on a card, which only a tap can save, or asks for what's missing. */
     private fun remember(asked: Asked, text: String) = when (asked) {
         Asked.NoTime -> { goOnFrom(Topic.WHEN_TO_REMIND, text); answer(lines.whatTime) }
+        Asked.TooOften -> answer(lines.tooOften)
         Asked.NoText -> { goOnFrom(Topic.WHAT_TO_NOTE, text); answer(lines.whatNote) }
         Asked.Look -> answer(lines.inSettings)
         is Asked.Keep -> {
@@ -462,7 +461,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         if (due.isEmpty()) return
         for (reminder in due) {
             KeptItems.notify(context, reminder, silent = canSpeak(signals))
-            KeptItems.delete(context, reminder.id)
+            KeptItems.done(context, reminder)
         }
         stopThinking() // its answer would cut the reminder off
         val text = due.joinToString(PAUSE) { lines.reminder(it.text) }
@@ -566,7 +565,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         }) { found ->
             val now = LocalDateTime.now()
             val unlocked = !context.getSystemService(KeyguardManager::class.java).isDeviceLocked
-            val reminders = KeptItems.all(context).mapNotNull { kept -> kept.at?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) to kept.text } }
+            val reminders = KeptItems.all(context).mapNotNull { kept -> kept.time?.let { comesOn(day, it, kept.repeat) }?.let { it to kept.text } }
             val stories = found.news?.getOrNull().orEmpty()
             val offline = found.weather?.exceptionOrNull().let { it != null && it !is Weather.NoPlace } || found.news?.exceptionOrNull().let { it != null && it !is News.NoKey }
             val parts = listOfNotNull(
