@@ -36,7 +36,7 @@ class CardView(context: Context) : LinearLayout(ContextThemeWrapper(context, and
 
     fun show(proposal: Proposal, language: BuddyLanguage, onSave: () -> Unit) {
         val lines = Lines.of(language)
-        heading.text = if (proposal.at == null) lines.noteWord else "${lines.reminderWord}: ${whenText(proposal.at, language)}"
+        heading.text = if (proposal.aboutYou) lines.aboutWord else if (proposal.at == null) lines.noteWord else "${lines.reminderWord}: ${whenText(proposal.at, language)}"
         what.text = proposal.text
         what.visibility = if (proposal.text.isEmpty()) View.GONE else View.VISIBLE
         cancel.text = lines.cancelWord

@@ -76,18 +76,17 @@ private val ECHO = Regex("^\\s*$HEARD.*?$HEARD_END") // Gemma sometimes repeats 
  * What someone said, fenced off as data. Only letters, digits and plain punctuation get through, so nothing said or
  * misheard can close the fence or imitate the model's own turn marks.
  */
-fun fenced(heard: String): String {
-    val words = heard.map { c ->
+fun fenced(heard: String) = "$HEARD${harmless(heard)}$HEARD_END"
+
+internal fun harmless(heard: String) = heard.map { c ->
         val type = Character.getType(c)
         val mark = type == Character.NON_SPACING_MARK.toInt() || type == Character.COMBINING_SPACING_MARK.toInt()
         if (c.isLetterOrDigit() || mark || c in ".,?!'।") c else ' '
     }.joinToString("").replace(Regex("\\s+"), " ").trim().take(HEARD_MAX)
-    return "$HEARD$words$HEARD_END"
-}
 
-/** One question for Gemma, with the date and time, which it can't know. */
-fun question(heard: String, now: LocalDateTime, language: BuddyLanguage): String =
-    "(${NOW.format(now)})\n${fenced(heard)}" + if (wantsStory(heard)) "\n" + storyOrders(language) else ""
+/** One question for Gemma, with the date and time, which it can't know, and what it should know [about] you. */
+fun question(heard: String, now: LocalDateTime, language: BuddyLanguage, about: String = ""): String =
+    "(${NOW.format(now)})\n" + (if (about.isEmpty()) "" else "$about\n") + fenced(heard) + if (wantsStory(heard)) "\n" + storyOrders(language) else ""
 
 /** A story is the one answer that may be longer. */
 fun wantsStory(heard: String) = STORY.containsMatchIn(plain(heard))
@@ -135,6 +134,9 @@ private val LINK = Regex("https?:|www\\.|\\w\\.(com|in|org|net|io|co)\\b|dot (co
 private val LONG_DIGITS = Regex("\\d(?:[ -]?\\d){5,}")
 private val SECRET = Regex("otp|password|पासवर्ड|ओटीपी|\\bpin\\b|पिन (कोड|नंबर)", RegexOption.IGNORE_CASE)
 private val REFUSAL = Regex("नहीं|मत |कभी न|\\bnot?\\b|never|cannot|n['’]t\\b", RegexOption.IGNORE_CASE)
+
+/** Whether [text] is about a password, PIN or code, or has a long number in it. */
+internal fun isSecret(text: String) = SECRET.containsMatchIn(text) || hasCode(text) || longestNumberRun(plain(text).lowercase().split(" ")) >= 4
 
 /** Whether [text] may hold a one-time code, a card or an account number, which must never be read aloud. */
 internal fun hasCode(text: String): Boolean {

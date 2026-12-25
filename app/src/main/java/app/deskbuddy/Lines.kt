@@ -103,6 +103,17 @@ class Lines(
     val unlockFirst: String,
     val reminderWord: String,
     val noteWord: String,
+    /** Heads the card for something about you. */
+    val aboutWord: String,
+    /** Your name, when you ask whether Kubo knows it. */
+    val yourName: (String) -> String,
+    val noName: String,
+    /** What Kubo knows about you, when you ask for all of it. */
+    private val aboutYou: (String) -> String,
+    /** The same, when there is nothing yet. */
+    val nothingAboutYou: String,
+    /** Asked for it on a locked phone. */
+    val aboutYouLocked: String,
     val saveWord: String,
     val cancelWord: String,
     /** A sum Kubo can't work out. */
@@ -114,14 +125,16 @@ class Lines(
     /** Said before every greeting. */
     private val salutation: String? = null,
 ) {
-    fun greeting(hour: Int): String {
+    /** Says hello, by your [name] if Kubo knows it. */
+    fun greeting(hour: Int, name: String? = null): String {
         val line = when (hour) {
             in 5..11 -> morning
             in 12..16 -> afternoon
             in 17..21 -> evening
             else -> night
         }
-        return if (salutation == null) line else "$salutation$PAUSE$line"
+        val hello = if (name == null) salutation else if (salutation == null) "Hi, $name!" else "${salutation.dropLast(1)}, $name जी!"
+        return if (hello == null) line else "$hello$PAUSE$line"
     }
 
     /** Confirms that [proposal] is saved. */
@@ -132,6 +145,9 @@ class Lines(
     /** The last three messages, one after the other. Only for an unlocked phone. */
     fun read(messages: List<Message>) = messages.takeLast(3).map { if (it.text != null) read(it.from, it.text) else unread(it.from) }.distinct()
         .joinToString(PAUSE).ifEmpty { noMessages }
+
+    /** The newest few things you told Kubo about yourself, turned round to you. */
+    fun aboutYou(facts: List<String>) = if (facts.isEmpty()) nothingAboutYou else aboutYou(facts.take(5).joinToString(PAUSE) { toYou(it) + "।" })
 
     fun sum(value: BigDecimal) = result(value.toPlainString())
 
@@ -146,7 +162,7 @@ class Lines(
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
         listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear,
-            whereAmI, noNewsKey, noCalendar, emptyBrief, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings, noMessages, noMoreNews, unlockFirst)
+            whereAmI, noNewsKey, noCalendar, emptyBrief, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings, noMessages, noMoreNews, unlockFirst, noName, nothingAboutYou, aboutYouLocked)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -200,6 +216,12 @@ class Lines(
             unlockFirst = "संदेश सुनने के लिए पहले फ़ोन अनलॉक कर दीजिए।",
             reminderWord = "रिमाइंडर",
             noteWord = "नोट",
+            aboutWord = "आपके बारे में",
+            yourName = { "आपका नाम $it है।" },
+            noName = "अभी नहीं पता। बोलिए, मेरा नाम, और फिर अपना नाम।",
+            aboutYou = { "मुझे इतना याद है।$PAUSE$it" },
+            nothingAboutYou = "अभी कुछ नहीं। बोलिए, याद रखिए, और फिर अपने बारे में कुछ।",
+            aboutYouLocked = "इसके लिए पहले फ़ोन अनलॉक कर दीजिए।",
             saveWord = "सेव करें",
             cancelWord = "रहने दें",
             result = { "जवाब है ${hindiDigits(it)}।" },
@@ -255,6 +277,12 @@ class Lines(
             unlockFirst = "Message सुनने के लिए पहले phone unlock कर दीजिए।",
             reminderWord = "Reminder",
             noteWord = "Note",
+            aboutWord = "आपके बारे में",
+            yourName = { "आपका नाम $it है।" },
+            noName = "अभी नहीं पता। बोलिए, मेरा नाम, और फिर अपना नाम।",
+            aboutYou = { "मुझे इतना याद है।$PAUSE$it" },
+            nothingAboutYou = "अभी कुछ नहीं। बोलिए, याद रखिए, और फिर अपने बारे में कुछ।",
+            aboutYouLocked = "इसके लिए पहले phone unlock कर दीजिए।",
             saveWord = "Save",
             cancelWord = "Cancel",
             result = { "Answer है $it।" },
@@ -311,6 +339,12 @@ class Lines(
             unlockFirst = "Please unlock your phone first, and I'll read it.",
             reminderWord = "Reminder",
             noteWord = "Note",
+            aboutWord = "About you",
+            yourName = { "Your name is $it." },
+            noName = "I don't know it yet. Say, my name is, and then your name.",
+            aboutYou = { "This is what I remember.$PAUSE$it" },
+            nothingAboutYou = "Nothing yet. In Hindi, say yaad rakho, and then something about you.",
+            aboutYouLocked = "Please unlock your phone first.",
             saveWord = "Save",
             cancelWord = "Cancel",
             result = { "That's $it." },

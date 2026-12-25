@@ -193,7 +193,7 @@ class SettingsActivity : Activity() {
                     "• It opens when you double-tap $BUDDY_NAME's face, and by itself when $BUDDY_NAME asks if you want your brief, or a joke after half an hour alone. It closes when you stop " +
                     "talking, or after about six seconds of silence. “Suno $BUDDY_NAME” and listening on after $BUDDY_NAME speaks are separate, and off until you turn them on.\n" +
                     "• Your words are turned into text on this phone, kept in memory for a few minutes so you can go on from them, and then forgotten, unless you tap Save " +
-                    "on a reminder or note. No sound is recorded, and nothing is sent anywhere.\n" +
+                    "on a reminder, a note or something about you. No sound is recorded, and nothing is sent anywhere.\n" +
                     "• Android shows a green dot whenever the microphone is on."
             )
             .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
@@ -346,16 +346,16 @@ class SettingsActivity : Activity() {
         val language = buddyLanguage(this)
         val dialog = AlertDialog.Builder(this).setNegativeButton("Close", null)
         if (all.isEmpty()) dialog.setTitle("Nothing saved").setMessage(
-            "Say “remind me at six to call mom” or “note this, buy milk” to $BUDDY_NAME, and tap Save on the card."
+            "Say “remind me at six to call mom” “note this, buy milk” or “mera naam Asha hai” to $BUDDY_NAME, and tap Save on the card."
         ) else dialog.setTitle("Tap one to delete it").setItems(all.map { item ->
-            if (item.at == null) item.text else "${whenText(item.at, language)}\n${item.text}".trim()
+            if (item.aboutYou) "About you\n${item.text}" else if (item.at == null) item.text else "${whenText(item.at, language)}\n${item.text}".trim()
         }.toTypedArray()) { _, i -> confirmDelete(all[i]) }
         dialog.show()
     }
 
     private fun confirmDelete(item: Kept) {
         AlertDialog.Builder(this)
-            .setTitle(if (item.at == null) "Delete this note?" else "Delete this reminder?")
+            .setTitle(if (item.aboutYou) "Forget this about you?" else if (item.at == null) "Delete this note?" else "Delete this reminder?")
             .setMessage(item.text)
             .setPositiveButton("Delete") { _, _ -> KeptItems.delete(this, item.id); showKept() }
             .setNegativeButton("Keep", null)
@@ -472,6 +472,8 @@ class SettingsActivity : Activity() {
             "• Going on: after the weather or your meetings ask “aur kal?”, after the news, a story or a joke say “ek aur”\n" +
             "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes” or “note this, buy milk”, then tap Save on the " +
             "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
+            "• About you: say “mera naam Asha hai” or “yaad rakho, mujhe cricket pasand hai”, then tap Save. $BUDDY_NAME uses it when you chat, on this phone only. " +
+            "On a locked phone it uses only your name. Ask “mere baare mein kya yaad hai?”, and delete it with your notes\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
             "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
             "• Lay it face down: $BUDDY_NAME hushes\n" +

@@ -17,7 +17,12 @@ import java.util.Locale
 import java.util.UUID
 
 /** A reminder for [at] (wall clock ms), or a note if that's null. */
-data class Kept(val id: String, val text: String, val at: Long?)
+data class Kept(val id: String, val text: String, val at: Long?) {
+    /** Something about you rather than a note. The id says so, and also when it was kept. */
+    val aboutYou get() = id.startsWith(ABOUT_YOU)
+}
+
+private const val ABOUT_YOU = "me" // no UUID starts with an m
 
 /** How a reminder or note is stored under its id: "1766147400000|दवाई", or "|दूध लाना है" for a note. */
 internal fun stored(text: String, at: Long?) = "${at ?: ""}|$text"
@@ -42,12 +47,21 @@ object KeptItems {
     fun all(context: Context): List<Kept> =
         store(context).all.map { (id, value) -> kept(id, value as String) }.sortedBy { it.at ?: Long.MAX_VALUE }
 
+    /** What you told Kubo about yourself, the newest first. */
+    fun aboutYou(context: Context) = all(context).filter { it.aboutYou }.sortedByDescending { it.id }.map { it.text }
+
+    /** The first word of your name, if you told Kubo. */
+    fun yourName(context: Context) = aboutYou(context).firstNotNullOfOrNull(::nameIn)?.substringBefore(' ')
+
     /** Reminders whose time has come. */
     fun due(context: Context) = System.currentTimeMillis().let { now -> all(context).filter { it.at != null && it.at <= now } }
 
     fun keep(context: Context, proposal: Proposal) {
         val at = proposal.at?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
-        store(context).edit().putString(UUID.randomUUID().toString(), stored(proposal.text, at)).apply()
+        val id = if (proposal.aboutYou) "$ABOUT_YOU${System.currentTimeMillis()}" else UUID.randomUUID().toString()
+        val edit = store(context).edit()
+        if (proposal.aboutYou && nameIn(proposal.text) != null) all(context).filter { it.aboutYou && nameIn(it.text) != null }.forEach { edit.remove(it.id) } // you have one name
+        edit.putString(id, stored(proposal.text, at)).apply()
         catchUp(context)
     }
 
