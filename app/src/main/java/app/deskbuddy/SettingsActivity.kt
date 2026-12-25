@@ -190,7 +190,7 @@ class SettingsActivity : Activity() {
             .setTitle("$BUDDY_NAME and the microphone")
             .setMessage(
                 "DeskBuddy uses the microphone so you can talk to $BUDDY_NAME.\n\n" +
-                    "• It opens when you double-tap $BUDDY_NAME's face, and by itself when $BUDDY_NAME asks if you want your brief, or a joke after half an hour alone. It closes when you stop " +
+                    "• It opens when you double-tap $BUDDY_NAME's face, and by itself when $BUDDY_NAME asks if you want your brief, or a joke after half an hour alone, and after each question of a quiz you started. It closes when you stop " +
                     "talking, or after about six seconds of silence. “Suno $BUDDY_NAME” and listening on after $BUDDY_NAME speaks are separate, and off until you turn them on.\n" +
                     "• Your words are turned into text on this phone, kept in memory for a few minutes so you can go on from them, and then forgotten, unless you tap Save " +
                     "on a reminder, a note or something about you. No sound is recorded, and nothing is sent anywhere.\n" +
@@ -469,6 +469,7 @@ class SettingsActivity : Activity() {
             "reminders and news. After 8 in the evening it offers tomorrow's. The microphone then opens for about six seconds, so just say “haan” to hear it. It asks only once, or say “aaj ka brief sunao” at any time\n" +
             "• Fun: say “ek joke sunao”, “paheli sunao” or “shayari sunao”. Left alone for half an hour by day, $BUDDY_NAME asks if you want one, and the " +
             "microphone opens for about six seconds. Just say “haan” or “nahin”\n" +
+            "• Quiz: say “quiz khelo” for five questions, and answer each one aloud. “Pata nahin” gets the answer, “phir se” the question again, “band karo” ends it\n" +
             "• Going on: after the weather or your meetings ask “aur kal?”, after the news, a story or a joke say “ek aur”\n" +
             "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes”, “roz raat nau baje dawai yaad dilana” or “note this, buy milk”, then tap Save on the " +
             "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
