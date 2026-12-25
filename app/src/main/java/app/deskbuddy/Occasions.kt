@@ -29,7 +29,7 @@ enum class Festival(private val isOn: (LocalDate) -> Boolean, val pictures: Stri
     DUSSEHRA(on("2027-10-09"), "🏹 ✨", "दशहरे की शुभकामनाएँ! जीत हमेशा अच्छाई की होती है।", "Happy Dussehra! Good always wins."),
     DIWALI(on("2027-10-29"), "🪔 🎆", "दिवाली की शुभकामनाएँ! आपका घर रोशनी से भरा रहे।", "Happy Diwali! May your home be full of light."),
     GURU_NANAK_JAYANTI(on("2027-11-14"), "🪔 🙏", "गुरु नानक जयंती की शुभकामनाएँ!", "Happy Guru Nanak Jayanti!"),
-    CHRISTMAS(every(12, 25), "🎄 🎁", "क्रिसमस मुबारक हो! आपका दिन मिठास से भरा रहे।", "Merry Christmas! Have a sweet day.");
+    CHRISTMAS(every(12, 25), "🎄 🎁", "क्रिसमस की बधाई हो! आपका दिन मिठास से भरा रहे।", "Merry Christmas! Have a sweet day.");
 
     fun wish(language: BuddyLanguage) = if (language == BuddyLanguage.ENGLISH) english else hindi
 
