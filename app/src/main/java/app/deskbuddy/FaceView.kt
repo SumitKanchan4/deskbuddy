@@ -50,6 +50,9 @@ class FaceView(context: Context) : View(context) {
     /** True while that answer is a story: Kubo dreams it up in a thought bubble. */
     var imagining = false
 
+    /** Two small pictures beside the head, on a festival or a birthday. */
+    var pictures = emptyList<String>()
+
     /** How loud the room is while listening; read every frame to light up the glow. */
     var hearingLevel: () -> Float = { 0f }
 
@@ -362,6 +365,7 @@ class FaceView(context: Context) : View(context) {
         if (clock > 0.01f) drawClock(c, cx, cy + sin(t / 31f) * s * 0.06f, s) // wanders further, because it's there all night
         if (!isClock()) drawFace(c, cx, cy, s, t, now, dim * (1f - clock))
         if (mood == Mood.THINKING && imagining) drawBubble(c, cx, cy, s, t)
+        else if (!isClock() && mood !in PLAIN_FACED) drawPictures(c, cx, cy, s, t, dim * (1f - clock))
 
         if (now >= captionUntil && captions.isNotEmpty()) showNext()
         val written = caption?.takeIf { now < captionUntil }
@@ -512,6 +516,22 @@ class FaceView(context: Context) : View(context) {
         c.restore()
     }
 
+    /** The [pictures] of the day over the outer corners of the eyes, swaying a little, and hopping while Kubo is happy. */
+    private fun drawPictures(c: Canvas, cx: Float, cy: Float, s: Float, t: Float, dim: Float) {
+        picturePaint.textSize = s * 0.09f
+        picturePaint.alpha = (220 * dim).toInt()
+        val hop = if (mood == Mood.HAPPY) abs(sin(t * 6f)) * s * 0.03f else 0f
+        pictures.forEachIndexed { i, picture ->
+            c.save()
+            c.translate(cx + (if (i % 2 == 0) -1 else 1) * s * 0.38f, cy - s * 0.27f - hop)
+            c.rotate(sin(t * 1.3f + i) * 8f)
+            c.drawText(picture, 0f, 0f, picturePaint)
+            c.restore()
+        }
+        picturePaint.textSize = s * 0.15f // as the bubble needs it
+        picturePaint.alpha = 255
+    }
+
     /** A thought bubble with one picture after another: above the face, or beside it in landscape. */
     private fun drawBubble(c: Canvas, cx: Float, cy: Float, s: Float, t: Float) {
         val beside = width > height
@@ -539,6 +559,7 @@ class FaceView(context: Context) : View(context) {
         abs(targetX - lookX) + abs(targetY - lookY) < 0.01f
 
     private companion object {
+        val PLAIN_FACED = setOf(Mood.SLEEPY, Mood.QUIET, Mood.FOCUSED, Mood.ALERT, Mood.SAD) // no party then; the "!" and "z" need the room too
         const val BLINK_MS = 180L
         const val PICTURE_S = 1.3f
         val PICTURES = listOf("🐰", "👑", "🐯", "🌙", "🐘", "🏰", "🐒", "⭐")

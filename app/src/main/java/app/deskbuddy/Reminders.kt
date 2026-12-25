@@ -224,7 +224,7 @@ private fun hourAndMinute(words: List<String>, end: Int): Clock? {
 }
 
 /** The number that ends at [end], and where it starts. */
-private fun numberAt(words: List<String>, end: Int): Pair<Int, Int>? {
+internal fun numberAt(words: List<String>, end: Int): Pair<Int, Int>? {
     val last = words.getOrNull(end)?.let { NUMBERS[it] ?: it.toIntOrNull() } ?: return null
     val before = words.getOrNull(end - 1)?.let { NUMBERS[it] } ?: return last to end
     return if (before in 20..90 && before % 10 == 0 && last < 10) before + last to end - 1 else last to end

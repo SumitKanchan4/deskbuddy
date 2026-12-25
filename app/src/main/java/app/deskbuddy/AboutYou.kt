@@ -12,8 +12,13 @@ private val MY_NAME = Regex("^(?:हेलो |हाय |नमस्ते |�
 private val ASKS_NAME = Regex("मेरा नाम (क्या|याद|पता|बता|मालूम)|(इ[जस]|नो|रिमेंबर) माय नेम$")
 private val ASKS_ALL = Regex("मेरे बारे में.*(क्या|याद|पता|बता|जानत|मालूम)|(नो|रिमेंबर) अबाउट मी")
 private val FORGET = Regex("(मेरे बारे में|मेरा नाम).*भूल(?!ना)|फॉरगेट.*(अबाउट मी|माय नेम)")
-private val ME = setOf("मैं", "मैंने", "मुझे", "मुझको", "मुझसे", "मेरा", "मेरी", "मेरे", "माय", "आई")
-private val AROUND = setOf("कि", "प्लीज", "और", "यार", "अरे", "तो", "यह", "ये", "जरा", "दैट", "बात")
+internal val ME = setOf("मैं", "मैंने", "मुझे", "मुझको", "मुझसे", "मेरा", "मेरी", "मेरे", "माय", "आई")
+internal val AROUND = setOf("कि", "प्लीज", "और", "यार", "अरे", "तो", "यह", "ये", "जरा", "दैट", "बात")
+
+private val REMIND_ME = Regex("(?: की| का| को)? (?:याद दिल|रिमाइ).*$")
+
+/** What [heard] says about you without "याद रखो": your name, or a birthday, also when you ask to be reminded of one. Null if it's neither. */
+fun factTold(heard: String): String? = heard.takeIf { nameIn(it) != null } ?: heard.replace(REMIND_ME, "").takeIf { birthdayIn(it) != null && "नोट" !in it && "याद" !in it }
 
 /** "मेरा नाम सुमित है": the name, as it was written down, or null. */
 fun nameIn(heard: String): String? {
@@ -28,7 +33,7 @@ fun nameIn(heard: String): String? {
 internal fun factIn(said: List<String>, today: LocalDate): String? {
     val left = said.dropWhile { plain(it) in AROUND }.dropLastWhile { plain(it) in AROUND }
     val words = left.map(::plain)
-    if (words.size < 3 || words.none { it in ME } || dayNamed(words, today) != null) return null // "मुझे कल दूध लाना है" is a note
+    if (words.size < 3 || birthdayIn(left.joinToString(" ")) == null && (words.none { it in ME } || dayNamed(words, today) != null)) return null // "मुझे कल दूध लाना है" is a note
     return left.joinToString(" ").trim('।', ',', '.', '?', '!', ' ').take(FACT_MAX).takeUnless(::isSecret)
 }
 
