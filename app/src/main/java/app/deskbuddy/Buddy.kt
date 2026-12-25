@@ -337,13 +337,12 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         serious = danger != null
         if (danger != null) invite = Invite.NONE
         danger?.let { return answer(if (it == Danger.EMERGENCY) lines.emergency else lines.selfHarm) }
-        if (before?.topic == Topic.BRIEF && saysNo(text)) {
+        if (before?.topic == Topic.OFFER && saysNo(text)) {
             invite = Invite.NONE
             return face.react(Mood.HAPPY, 1500)
         }
         val meant = before?.let { followUp(text, it, LocalDateTime.now()) }
         if (meant != null) Log.i(TAG, "goes on from ${before.topic}")
-        if (meant != null && before.topic == Topic.STARTER) return tellStarter()
         act(meant?.words ?: text, meant?.more == true)
     }
 
@@ -386,7 +385,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
                 face.react(Mood.QUIET, 3000)
                 update { copy(hushed = true) }
             }
-            null -> chat(text)
+            null -> asksTreat(text)?.let(::tellTreat) ?: chat(text)
         }
     }
 
@@ -520,7 +519,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             invite != Invite.NONE || voice == null || voice?.busy() == true) return
         store.edit().putLong(brief.name, today).apply()
         Log.i(TAG, "offers the $brief brief")
-        goOnFrom(Topic.BRIEF, if (brief == Brief.MORNING) "आज का ब्रीफ" else "कल का ब्रीफ")
+        goOnFrom(Topic.OFFER, if (brief == Brief.MORNING) "आज का ब्रीफ" else "कल का ब्रीफ")
         val text = lines.offerBrief(brief)
         invite = Invite.ASKED
         face.react(Mood.HAPPY, 3000)
@@ -592,8 +591,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
                 Log.i(TAG, "doesn't talk first: too early, or something is playing")
                 return
             }
-            invite = Invite.SPOKE_FIRST
-            tellStarter()
+            talkFirst()
         } else if (now >= nextAntic) {
             nextAntic = now + Random.nextLong(60_000, 120_000)
             val antic = Antic.entries.filter { it != lastAntic }.random()
@@ -603,16 +601,37 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         }
     }
 
-    /** A joke, a riddle or a kind word. "एक और" gets another. */
-    private fun tellStarter() {
-        val store = context.getSharedPreferences("stories", Context.MODE_PRIVATE)
-        val next = store.getInt(KEY_NEXT_STARTER, 0)
-        store.edit().putInt(KEY_NEXT_STARTER, next + 1).apply() // every one once before any comes again
-        val all = starters(language)
-        Log.i(TAG, "tells line ${next % all.size}")
-        goOnFrom(Topic.STARTER, "")
+    /** Asks if you'd like a joke, a riddle or a verse, or gives a small nudge, in turn. */
+    private fun talkFirst() {
+        val kind = nextOf(TALKS_FIRST, KEY_NEXT_STARTER)
+        Log.i(TAG, "talks first: ${kind ?: "a nudge"}")
+        if (kind == null) {
+            invite = Invite.SPOKE_FIRST
+            return say(nextOf(nudges(language), "next_nudge"), keep = false) // a stored sound would play without its feelings
+        }
+        if (ears == null) return tellTreat(kind) // it couldn't hear a yes
+        goOnFrom(Topic.OFFER, kind.ask)
+        val text = lines.offerTreat(kind)
+        invite = Invite.ASKED
+        face.react(Mood.HAPPY, 3000)
+        face.show(text)
+        say(text)
+    }
+
+    /** A joke, a riddle or a verse. "एक और" gets another. */
+    private fun tellTreat(kind: Treat) {
+        Log.i(TAG, "tells a $kind")
+        goOnFrom(Topic.TREAT, kind.ask)
         face.imagining = false // a riddle isn't a story
-        say(all[next % all.size], keep = false) // a stored sound would play without its feelings
+        answer(nextOf(treats(kind, language), "next_$kind"), keep = false)
+    }
+
+    /** The next of [all], every one once before any comes again. [key] is where the count is kept. */
+    private fun <T> nextOf(all: List<T>, key: String): T {
+        val store = context.getSharedPreferences("stories", Context.MODE_PRIVATE)
+        val next = store.getInt(key, 0)
+        store.edit().putInt(key, next + 1).apply()
+        return all[next % all.size]
     }
 
     /** Pretends that [ms] have passed since anyone was here. For tests. */
@@ -728,7 +747,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
 
     /**
      * Whether the mic opens when Kubo has finished speaking: not, after an answer to you, after it spoke first, or after it
-     * asked if you want your brief. That last one opens it even with the setting off, or your yes would go unheard.
+     * asked if you want your brief or a joke. That last one opens it even with the setting off, or your yes would go unheard.
      */
     private enum class Invite { NONE, ANSWERED, SPOKE_FIRST, ASKED }
 

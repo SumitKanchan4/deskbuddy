@@ -190,7 +190,7 @@ class SettingsActivity : Activity() {
             .setTitle("$BUDDY_NAME and the microphone")
             .setMessage(
                 "DeskBuddy uses the microphone so you can talk to $BUDDY_NAME.\n\n" +
-                    "• It opens when you double-tap $BUDDY_NAME's face, and by itself when $BUDDY_NAME asks if you want your brief, twice a day at most. It closes when you stop " +
+                    "• It opens when you double-tap $BUDDY_NAME's face, and by itself when $BUDDY_NAME asks if you want your brief, or a joke after half an hour alone. It closes when you stop " +
                     "talking, or after about six seconds of silence. “Suno $BUDDY_NAME” and listening on after $BUDDY_NAME speaks are separate, and off until you turn them on.\n" +
                     "• Your words are turned into text on this phone, kept in memory for a few minutes so you can go on from them, and then forgotten, unless you tap Save " +
                     "on a reminder or note. No sound is recorded, and nothing is sent anywhere.\n" +
@@ -467,7 +467,9 @@ class SettingsActivity : Activity() {
             "• Meetings: ask “meri agli meeting kab hai?” or “kal koi meeting hai?”\n" +
             "• Briefs: from 5 in the morning, once the room is lit and you touch, lift or talk to $BUDDY_NAME, it offers the day's weather, meetings, " +
             "reminders and news. After 8 in the evening it offers tomorrow's. The microphone then opens for about six seconds, so just say “haan” to hear it. It asks only once, or say “aaj ka brief sunao” at any time\n" +
-            "• Going on: after the weather or your meetings ask “aur kal?”, after the news or a story say “ek aur”\n" +
+            "• Fun: say “ek joke sunao”, “paheli sunao” or “shayari sunao”. Left alone for half an hour by day, $BUDDY_NAME asks if you want one, and the " +
+            "microphone opens for about six seconds. Just say “haan” or “nahin”\n" +
+            "• Going on: after the weather or your meetings ask “aur kal?”, after the news, a story or a joke say “ek aur”\n" +
             "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes” or “note this, buy milk”, then tap Save on the " +
             "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +

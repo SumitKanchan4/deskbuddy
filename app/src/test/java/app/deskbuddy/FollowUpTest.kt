@@ -38,6 +38,8 @@ class FollowUpTest {
     fun tellsAnotherStory() {
         assertEquals("एक कहानी सुनाओ", after(Topic.STORY, "एक कहानी सुनाओ", "एक और सुनाओ")!!.words)
         assertNull(after(Topic.STORY, "एक कहानी सुनाओ", "कहानी अच्छी थी"))
+        assertEquals(Treat.RIDDLE, asksTreat(after(Topic.TREAT, Treat.RIDDLE.ask, "एक और")!!.words))
+        assertEquals(Treat.JOKE, asksTreat(after(Topic.OFFER, Treat.JOKE.ask, "हाँ सुनाओ")!!.words))
     }
 
     @Test
@@ -53,7 +55,7 @@ class FollowUpTest {
 
     @Test
     fun ignoresPeopleTalkingToEachOther() {
-        val joke = LastSaid(Topic.STARTER, "")
+        val joke = LastSaid(Topic.TREAT, Treat.JOKE.ask)
         for (t in listOf("एक और", "और सुनाओ", "आज मौसम कैसा है", "चुप हो जाओ", "मैसेज किसका है")) assertTrue(t, surelyForKubo(t, joke, false, now))
         assertTrue(surelyForKubo("किसका है", null, true, now) && !surelyForKubo("किसका है", null, false, now))
         for (t in listOf("खाना बन गया क्या", "कल ऑफिस जाना है", "अरे सुनो इधर आओ", "मम्मी ने बुलाया है")) assertFalse(t, surelyForKubo(t, joke, true, now))

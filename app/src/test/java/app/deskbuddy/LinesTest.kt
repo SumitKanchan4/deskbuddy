@@ -3,6 +3,7 @@ package app.deskbuddy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalTime
@@ -74,15 +75,26 @@ class LinesTest {
     @Test
     fun startersAreDifferentSpeakableAndInOneLanguage() {
         val p = Phonemizer(emptyMap())
-        val hindi = starters(BuddyLanguage.HINDI)
-        val english = starters(BuddyLanguage.ENGLISH)
-        assertEquals(hindi, starters(BuddyLanguage.HINGLISH))
-        for (list in listOf(hindi, english)) {
-            assertEquals(21, list.toSet().size)
+        fun all(language: BuddyLanguage) = Treat.entries.map { treats(it, language) } + listOf(nudges(language))
+        val hindi = all(BuddyLanguage.HINDI)
+        val english = all(BuddyLanguage.ENGLISH)
+        assertEquals(hindi, all(BuddyLanguage.HINGLISH))
+        for (list in hindi + english) {
+            assertTrue(list.size >= 6 && list.toSet().size == list.size)
             for (line in list) for (part in line.split(PAUSE)) assertTrue(part, Feeling.of(part) != null && p.sentences(Feeling.unmarked(part)).isNotEmpty())
         }
-        for (line in hindi) assertFalse(line, Regex("[A-Za-z]").containsMatchIn(line))
-        for (line in english) assertFalse(line, line.any { Hindi.isHindi("$it") })
+        for (line in hindi.flatten()) assertFalse(line, Regex("[A-Za-z]").containsMatchIn(line))
+        for (line in english.flatten()) assertFalse(line, line.any { Hindi.isHindi("$it") })
+        for (lines in all) for (kind in Treat.entries) assertTrue(p.sentences(lines.offerTreat(kind)).isNotEmpty())
+    }
+
+    @Test
+    fun knowsWhenYouAskForAJoke() {
+        for (t in listOf("एक जोक सुनाओ", "टेल मी अ जोक", "मुझे एक छोटा सा जोक सुनाओ", "चुटकुला सुनाइए", "एक और जोक", "जोक")) assertEquals(t, Treat.JOKE, asksTreat(t))
+        for (t in listOf("पहेली पूछो", "कोई पहेली सुनाओ", "टेल मी अ रिडल")) assertEquals(t, Treat.RIDDLE, asksTreat(t))
+        for (t in listOf("शायरी सुनाओ", "एक अच्छी सी शायरी")) assertEquals(t, Treat.SHAYARI, asksTreat(t))
+        for (t in listOf("जोक मत सुनाओ", "वो जोक अच्छा था", "उसने मुझे जोक सुनाया", "एक कहानी सुनाओ", "पहेली वाली कहानी सुनाओ", "")) assertNull(t, asksTreat(t))
+        for (kind in Treat.entries) assertEquals(kind, asksTreat(kind.ask))
     }
 
     @Test
@@ -91,8 +103,8 @@ class LinesTest {
             "(कर|दबा|रहने|सोचने|पकने|आराम) दो|माफ़ करना|बताना|पूछना|\\S+ोगे)(?![\\p{L}\\p{M}])")
         assertTrue(informal.containsMatchIn("चलो, पानी पी लो।") && informal.containsMatchIn("माफ़ करना") && !informal.containsMatchIn("एक, दो, तीन! सुनिए, आप लोग"))
         val said = listOf(Lines.HINDI, Lines.HINGLISH).flatMap { l ->
-            (0..23).flatMap(l::usual) + l.reminder("") + l.reminder("दवाई") + l.saveWord + l.cancelWord + l.focusStart(90)
-        } + starters(BuddyLanguage.HINDI) + tales(BuddyLanguage.HINDI).map { it.parts.last().second } +
+            (0..23).flatMap(l::usual) + l.reminder("") + l.reminder("दवाई") + l.saveWord + l.cancelWord + l.focusStart(90) + Treat.entries.map(l.offerTreat)
+        } + Treat.entries.flatMap { treats(it, BuddyLanguage.HINDI) } + nudges(BuddyLanguage.HINDI) + tales(BuddyLanguage.HINDI).map { it.parts.last().second } +
             listOf(BuddyLanguage.HINDI, BuddyLanguage.HINGLISH).flatMap { examples(it).map { (_, answer) -> answer } }
         for (line in said) { // people in jokes may still say "tum" to each other
             val toYou = line.replace(Regex("\"[^\"]*\""), "")

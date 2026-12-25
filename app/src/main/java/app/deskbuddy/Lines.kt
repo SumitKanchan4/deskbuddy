@@ -58,6 +58,8 @@ class Lines(
     val noCalendar: String,
     /** Offers a brief, once in the morning and once in the evening. */
     val offerBrief: (Brief) -> String,
+    /** Asks before it tells a joke, a riddle or a verse. */
+    val offerTreat: (Treat) -> String,
     /** Asked for a brief with nothing to put in it. */
     val emptyBrief: String,
     /** The weather and the news need the internet, and there is none. */
@@ -171,6 +173,7 @@ class Lines(
             noNewsKey = "ख़बरों के लिए ऐप की सेटिंग में अपनी सही न्यूज़ की डाल दीजिए।",
             noCalendar = "मीटिंग देखने के लिए ऐप की सेटिंग में कैलेंडर चालू कर दीजिए।",
             offerBrief = { if (it == Brief.MORNING) "सुप्रभात! आज का ब्रीफ़ सुनाऊँ?" else "शुभ संध्या! कल का ब्रीफ़ सुनाऊँ?" },
+            offerTreat = { "क्या मैं एक ${when (it) { Treat.JOKE -> "चुटकुला सुनाऊँ"; Treat.RIDDLE -> "पहेली पूछूँ"; Treat.SHAYARI -> "शायरी सुनाऊँ" }}?" },
             emptyBrief = "ब्रीफ़ के लिए ऐप की सेटिंग में मौसम, कैलेंडर या ख़बरें चालू कर दीजिए।",
             noInternet = "अभी इंटरनेट नहीं मिल रहा। थोड़ी देर बाद पूछिएगा।",
             cannotDo = "माफ़ कीजिए, यह मेरे बस में नहीं है। समय, मौसम, ख़बरें, ध्यान का टाइमर, कुछ याद दिलाना या गपशप, इनके लिए हाज़िर हूँ मैं।",
@@ -225,6 +228,7 @@ class Lines(
             noNewsKey = "News के लिए app की settings में अपनी सही news key डाल दीजिए।",
             noCalendar = "Meeting देखने के लिए app की settings में calendar on कर दीजिए।",
             offerBrief = { if (it == Brief.MORNING) "Good morning! आज का brief सुनाऊँ?" else "Good evening! कल का brief सुनाऊँ?" },
+            offerTreat = { "क्या मैं एक ${when (it) { Treat.JOKE -> "joke सुनाऊँ"; Treat.RIDDLE -> "पहेली पूछूँ"; Treat.SHAYARI -> "शायरी सुनाऊँ" }}?" },
             emptyBrief = "Brief के लिए app की settings में मौसम, calendar या news on कर दीजिए।",
             noInternet = "अभी internet नहीं मिल रहा। थोड़ी देर बाद पूछिएगा।",
             cannotDo = "Sorry, यह मेरे बस में नहीं है। Time, मौसम, news, focus timer, reminder या गपशप, इनके लिए हाज़िर हूँ मैं।",
@@ -280,6 +284,7 @@ class Lines(
             noNewsKey = "For the news, I need a working news key. Please add it in the app settings.",
             noCalendar = "To see your meetings, I need your calendar. Please turn it on in the app settings.",
             offerBrief = { if (it == Brief.MORNING) "Good morning! Shall I give you today's brief?" else "Good evening! Shall I give you tomorrow's brief?" },
+            offerTreat = { "Shall I tell you a ${when (it) { Treat.JOKE -> "joke"; Treat.RIDDLE -> "riddle"; Treat.SHAYARI -> "little poem" }}?" },
             emptyBrief = "For a brief, please turn on the weather, your calendar or the news in the app settings.",
             noInternet = "I can't reach the internet right now. Please ask me again in a while.",
             cannotDo = "Sorry, I can't do that. I can tell the time, the weather and the news, run a focus timer, remind you of things, or chat.",
