@@ -69,6 +69,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private var lastSaidAt = 0L
     private var nextAntic = 0L
     private var meetings = emptyList<Meeting>()
+    private var dressedAt = 0L // when Kubo last looked what day it is, 0 for never
     private var meetingsAt = 0L // when they were last read, 0 for never
     private var lux: Float? = null // how bright the room is, if the phone can tell
     private val darkness = Darkness()
@@ -89,6 +90,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private val tick = object : Runnable {
         override fun run() {
             watchMeetings()
+            dressUp()
             update { copy(dark = darkness.check(lux, SystemClock.uptimeMillis())) }
             refreshFocus(announce = true)
             remindIfDue()
@@ -98,6 +100,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             if (busy) lastSaidAt = SystemClock.uptimeMillis() // the time to go on starts when Kubo has finished
             // In the app the screen may go dark when you leave Kubo alone, but not in the middle of something.
             if (!busy) tellOfMessages()
+            if (!busy) celebrate()
             if (!busy) offerBrief()
             face.keepScreenOn = busy || signals.focus != FocusPhase.IDLE
             if (busy || serious || !canPlay(signals)) touched() else keepCompany()
@@ -187,6 +190,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         lastSaid = null
         meetings = emptyList()
         meetingsAt = 0
+        dressedAt = 0
         invite = Invite.NONE
         if (onScreen === this) onScreen = null
         handler.removeCallbacks(tick)
@@ -352,8 +356,10 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     /** Does or answers what [text] asks; [more] means the next headlines. */
     private fun act(text: String, more: Boolean) {
         asksAboutYou(text)?.let { return tellAboutYou(it) }
-        nameIn(text)?.let { return remember(Asked.Keep(Proposal(text, null, aboutYou = true)), text) }
-        parseReminder(text, LocalDateTime.now())?.let { return remember(it, text) }
+        val asked = parseReminder(text, LocalDateTime.now())
+        // A whole reminder comes first, but "remind me of Priya's birthday on 5 March" has no time and is a birthday to remember.
+        if (asked !is Asked.Keep) factTold(text)?.let { return remember(Asked.Keep(Proposal(it, null, aboutYou = true)), text) }
+        asked?.let { return remember(it, text) }
         asksMessages(text, Messages.recent().isNotEmpty())?.let { return tellMore(it) }
         asksBrief(text, LocalDateTime.now())?.let { return tellBrief(it) }
         asksMeetings(text, LocalDate.now())?.let { return tellMeetings(it, text) }
@@ -451,6 +457,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             context.startActivity(Intent(context, UnlockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
+        dressedAt = 0 // it may be a birthday today
         face.react(Mood.HAPPY, 1500)
         answer(lines.kept(saved, KeptItems.canNotify(context)))
     }
@@ -526,6 +533,36 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         Log.i(TAG, "someone's here, the room has $lux lux")
     }
 
+    /** Puts on the pictures of a festival or a birthday. Looks once a minute. */
+    private fun dressUp() {
+        val now = SystemClock.uptimeMillis()
+        if (dressedAt != 0L && now - dressedAt < 60_000) return
+        dressedAt = now
+        val today = LocalDate.now()
+        val birthday = KeptItems.aboutYou(context).any { birthdayIn(it)?.isOn(today) == true }
+        face.pictures = (if (birthday) BIRTHDAY_PICTURES else Festival.on(today)?.pictures)?.split(" ").orEmpty()
+    }
+
+    /** Wishes you a happy festival or tells you of a birthday, once a day while you're there. Called every second. */
+    private fun celebrate() {
+        val at = hereAt ?: return
+        if (SystemClock.uptimeMillis() - at > HERE_MS || face.pictures.isEmpty()) return
+        if (!canAnnounce(signals) || serious || signals.focus != FocusPhase.IDLE || audio.isMusicActive || invite != Invite.NONE || voice == null || voice?.busy() == true) return
+        val today = LocalDate.now()
+        val locked = isLocked()
+        val birthday = birthdayLine(KeptItems.aboutYou(context), today, names = !locked, today, language)
+        val text = listOfNotNull(birthday, Festival.on(today)?.wish(language)).joinToString(PAUSE).ifEmpty { return }
+        val store = context.getSharedPreferences("briefs", Context.MODE_PRIVATE)
+        val done = today.toEpochDay()
+        if (store.getLong(KEY_WISHED, 0) == done || locked && store.getLong(KEY_WISHED_LOCKED, 0) == done) return
+        // On a locked phone Kubo doesn't say whose birthday it is, so it says so again once the phone is unlocked.
+        store.edit().putLong(if (locked && birthday != null) KEY_WISHED_LOCKED else KEY_WISHED, done).apply()
+        Log.i(TAG, "wishes you")
+        face.react(Mood.HAPPY, 4000)
+        face.show(text)
+        say(text, keep = false)
+    }
+
     /** Asks once in the morning and once in the evening whether you'd like your brief, while you're there. Called every second. */
     private fun offerBrief() {
         val at = hereAt ?: return
@@ -571,6 +608,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             val parts = listOfNotNull(
                 found.weather?.getOrNull()?.let { weatherLine(it, tomorrow, language) },
                 found.meetings?.getOrNull()?.let { meetingLine(it, MeetingAsk(day, name = false), unlocked, now, language) },
+                birthdayLine(KeptItems.aboutYou(context), day, unlocked, now.toLocalDate(), language),
                 remindersLine(reminders, day, unlocked, now, language),
                 if (offline) lines.noInternet else null,
                 if (stories.isEmpty()) null else newsText(stories, language),
@@ -782,6 +820,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         private const val KEY_FOCUS_STARTED = "started_at"
         private const val KEY_FOCUS_LENGTH = "length_ms"
         private const val KEY_NEXT_TALE = "next"
+        private const val KEY_WISHED = "wished"
+        private const val KEY_WISHED_LOCKED = "wished_locked"
         private const val KEY_NEXT_STARTER = "next_starter"
         private const val TALK_FIRST_MS = 30 * 60_000L
         private const val IN_A_ROW_MAX = 8

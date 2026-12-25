@@ -474,6 +474,8 @@ class SettingsActivity : Activity() {
             "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
             "• About you: say “mera naam Asha hai” or “yaad rakho, mujhe cricket pasand hai”, then tap Save. $BUDDY_NAME uses it when you chat, on this phone only. " +
             "On a locked phone it uses only your name. Ask “mere baare mein kya yaad hai?”, and delete it with your notes\n" +
+            "• Birthdays and festivals: say “meri behen Asha ka janmdin paanch March ko hai”, then tap Save. $BUDDY_NAME tells you on the day and in the brief the evening before, " +
+            "without the name on a locked phone. It also wishes you on the big festivals\n" +
             "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
             "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
             "• Lay it face down: $BUDDY_NAME hushes\n" +
