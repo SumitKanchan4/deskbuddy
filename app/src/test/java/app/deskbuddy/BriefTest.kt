@@ -24,11 +24,11 @@ class BriefTest {
 
     @Test
     fun knowsWhichDayYouAskAbout() {
-        for (t in listOf("आज का ब्रीफ सुनाओ", "ब्रीफ सुनाओ", "मेरा दिन कैसा रहेगा", "गिव मी माय ब्रीफ")) assertEquals(t, today, asksBrief(t, morning))
+        for (t in listOf("आज का ब्रीफ सुनाओ", "ब्रीफ सुनाओ", "द्रीप सुनाओ", "मेरा दिन कैसा रहेगा", "गिव मी माय ब्रीफ")) assertEquals(t, today, asksBrief(t, morning))
         assertEquals(today.plusDays(1), asksBrief("कल का ब्रीफ सुनाओ", morning))
         assertEquals(today.plusDays(1), asksBrief("ब्रीफ सुनाओ", evening))
         assertEquals(today, asksBrief("आज का ब्रीफ सुनाओ", evening))
-        for (t in listOf("मेरा ब्रीफकेस कहां है", "आज का दिन बहुत लंबा था", "आज मौसम कैसा है")) assertNull(t, asksBrief(t, morning))
+        for (t in listOf("मेरा ब्रीफकेस कहां है", "आज का दिन बहुत लंबा था", "आज मौसम कैसा है", "द्वीप कहां है")) assertNull(t, asksBrief(t, morning))
     }
 
     @Test
@@ -41,6 +41,7 @@ class BriefTest {
         for (t in listOf("नहीं", "जी नहीं", "अभी नहीं", "रहने दो", "नो", "बाद में")) assertTrue(t, saysNo(t) && followUp(t, offered, morning) == null)
         for (t in listOf("हां कल ऑफिस जाना है", "चाय बना दो", "कल", "है")) assertNull(t, followUp(t, offered, morning))
         assertTrue(surelyForKubo("हाँ", offered, false, morning) && !surelyForKubo("हाँ", null, false, morning))
+        assertTrue(surelyForKubo("द्रीप सुनाओ", offered, false, morning) && !surelyForKubo("चाय बना दो", offered, false, morning))
         assertEquals(today, asksBrief(offered.words, evening)) // the yes may come late
     }
 

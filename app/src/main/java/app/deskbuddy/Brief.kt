@@ -13,7 +13,8 @@ fun briefToOffer(hour: Int, lux: Float?): Brief? = when {
     else -> null
 }
 
-private val BRIEF = Regex("(^| )(ब्र[ीि]फ|बर[ीि]फ)(?!केस)|(मेरा|आज का|कल का) दिन (कैसा|कैसे)( रहेगा| होगा| है|$)|माय डे लुक")
+// "द्रीप" is how the hearing wrote down "brief" on the phone.
+private val BRIEF = Regex("(^| )([बद]्र[ीि][फप]|बर[ीि]फ)(?!केस)|(मेरा|आज का|कल का) दिन (कैसा|कैसे)( रहेगा| होगा| है|$)|माय डे लुक")
 
 /** The day [heard] wants a brief for, or null. Late in the day that's tomorrow, unless you say today. */
 internal fun asksBrief(heard: String, now: LocalDateTime): LocalDate? {

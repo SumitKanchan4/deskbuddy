@@ -284,7 +284,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         invite = Invite.NONE
         val ears = ears ?: return
         // A television could keep Kubo talking all day, so after a while you have to call it again.
-        if (!staysOpen || listening || !canSpeak(signals) || !canListen(signals) || card.visibility == View.VISIBLE || inARow >= IN_A_ROW_MAX) return
+        if (invited != Invite.ASKED && (!staysOpen || inARow >= IN_A_ROW_MAX)) return
+        if (listening || !canSpeak(signals) || !canListen(signals) || card.visibility == View.VISIBLE) return
         inARow++
         waiting = false
         listening = true
@@ -292,7 +293,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         ears.listen(wakeFirst = false, onOpen = { face.listening = true }) { text ->
             stopListening()
             if (text.isNullOrEmpty()) return@listen // nobody spoke, so the talk is over
-            if (invited == Invite.SPOKE_FIRST && !surelyForKubo(text, lastSaid, Messages.recent().isNotEmpty(), LocalDateTime.now()))
+            if (invited != Invite.ANSWERED && !surelyForKubo(text, lastSaid, Messages.recent().isNotEmpty(), LocalDateTime.now()))
                 return@listen Unit.also { Log.i(TAG, "heard something, but not for Kubo") }
             onHeard(text)
         }
@@ -521,7 +522,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         Log.i(TAG, "offers the $brief brief")
         goOnFrom(Topic.BRIEF, if (brief == Brief.MORNING) "आज का ब्रीफ" else "कल का ब्रीफ")
         val text = lines.offerBrief(brief)
-        invite = Invite.SPOKE_FIRST
+        invite = Invite.ASKED
         face.react(Mood.HAPPY, 3000)
         face.show(text)
         say(text)
@@ -725,8 +726,11 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         return if (level >= 0 && scale > 0) level * 100 / scale else 100
     }
 
-    /** Whether the mic opens when Kubo has finished speaking: not, after an answer to you, or after it spoke first. */
-    private enum class Invite { NONE, ANSWERED, SPOKE_FIRST }
+    /**
+     * Whether the mic opens when Kubo has finished speaking: not, after an answer to you, after it spoke first, or after it
+     * asked if you want your brief. That last one opens it even with the setting off, or your yes would go unheard.
+     */
+    private enum class Invite { NONE, ANSWERED, SPOKE_FIRST, ASKED }
 
     companion object {
         /** The Kubo you can see now, if any: it says reminders itself. */
