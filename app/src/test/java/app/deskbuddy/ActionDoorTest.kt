@@ -48,7 +48,7 @@ class ActionDoorTest {
 
     @Test
     fun storesTextAndTimeUnchanged() {
-        for (item in listOf(Kept("1", "दवाई | रात की", 1766147400000), Kept("2", "a|b", null), Kept("3", "", 5)))
-            assertEquals(item, kept(item.id, stored(item.text, item.at)))
+        for (item in listOf(Kept("1", "दवाई | रात की", 1766147400000), Kept("2", "a|b", null), Kept("3", "", 5), Kept("4", "D|W", 1766147400000, Repeat.DAILY), Kept("5", "", 5, Repeat.WEEKLY), Kept("6", "D", null)))
+            assertEquals(item, kept(item.id, stored(item.text, item.at, item.repeat)))
     }
 }

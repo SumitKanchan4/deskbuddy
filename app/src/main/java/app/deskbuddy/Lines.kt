@@ -83,6 +83,8 @@ class Lines(
     private val keptQuietly: String,
     /** A reminder without a time, or with one Kubo doesn't understand. */
     val whatTime: String,
+    /** Asked for a reminder every hour, every month, on two days and the like. */
+    val tooOften: String,
     /** "Note this", and nothing after it. */
     val whatNote: String,
     /** Where to see and delete reminders and notes. They aren't read out, because anyone in the room could ask. */
@@ -162,7 +164,7 @@ class Lines(
     /** Lines Kubo says often enough to be worth preparing ahead, so reactions don't lag. */
     fun usual(hour: Int) = listOf(greeting(hour)) + shakes +
         listOf(focusStart(FOCUS_MIN), focusStop, breakStart, breakEnd, focusAlready, notUnderstood, cannotHear,
-            whereAmI, noNewsKey, noCalendar, emptyBrief, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, whatNote, inSettings, noMessages, noMoreNews, unlockFirst, noName, nothingAboutYou, aboutYouLocked)
+            whereAmI, noNewsKey, noCalendar, emptyBrief, noInternet, cannotDo, storyComing, noAnswer, tooHot, emergency, selfHarm, hardSum, checkCard, kept, keptQuietly, whatTime, tooOften, whatNote, inSettings, noMessages, noMoreNews, unlockFirst, noName, nothingAboutYou, aboutYouLocked)
 
     companion object {
         /** Every Hindi and Hinglish greeting starts with Radhe Radhe. */
@@ -204,6 +206,7 @@ class Lines(
             kept = "ठीक है, याद रहेगा।",
             keptQuietly = "ठीक है, याद रहेगा। पर ऐप की सेटिंग में नोटिफ़िकेशन भी चालू कर दीजिए, ताकि स्क्रीन बंद होने पर भी पता चले।",
             whatTime = "कब याद दिलाना है? बस समय बता दीजिए।",
+            tooOften = "माफ़ कीजिए, यह नहीं हो पाएगा। रोज़ का एक समय, या हफ़्ते का एक दिन और समय बता दीजिए।",
             whatNote = "क्या नोट करना है? बताइए।",
             inSettings = "सारे नोट और रिमाइंडर ऐप की सेटिंग में हैं। वहाँ देख भी सकते हैं और हटा भी सकते हैं।",
             reminder = { if (it.isEmpty()) "सुनिए सुनिए! जो याद दिलाना था, उसका समय हो गया।" else "सुनिए सुनिए! याद दिलाना था: $it।" },
@@ -265,6 +268,7 @@ class Lines(
             kept = "Okay, याद रहेगा।",
             keptQuietly = "Okay, याद रहेगा। पर app की settings में notifications भी on कर दीजिए, ताकि screen बंद होने पर भी पता चले।",
             whatTime = "कब याद दिलाना है? बस time बता दीजिए।",
+            tooOften = "Sorry, यह नहीं हो पाएगा। रोज़ का एक time, या हफ़्ते का एक दिन और time बता दीजिए।",
             whatNote = "क्या note करना है? बताइए।",
             inSettings = "सारे notes और reminders app की settings में हैं। वहाँ देख भी सकते हैं और delete भी कर सकते हैं।",
             reminder = { if (it.isEmpty()) "सुनिए सुनिए! जो याद दिलाना था, उसका time हो गया।" else "सुनिए सुनिए! याद दिलाना था: $it।" },
@@ -327,6 +331,7 @@ class Lines(
             kept = "Okay, I'll remember that.",
             keptQuietly = "Okay, I'll remember that. Please also turn on notifications in the app settings, so I can reach you when the screen is off.",
             whatTime = "When should I remind you? Just tell me the time.",
+            tooOften = "Sorry, I can't do that one. I can remind you once a day, or on one day of the week.",
             whatNote = "What should I note down?",
             inSettings = "Your notes and reminders are in the app settings. You can see them and delete them there.",
             reminder = { if (it.isEmpty()) "Hey, it's time! You asked me to remind you." else "Hey, here's your reminder: $it." },

@@ -348,7 +348,7 @@ class SettingsActivity : Activity() {
         if (all.isEmpty()) dialog.setTitle("Nothing saved").setMessage(
             "Say “remind me at six to call mom” “note this, buy milk” or “mera naam Asha hai” to $BUDDY_NAME, and tap Save on the card."
         ) else dialog.setTitle("Tap one to delete it").setItems(all.map { item ->
-            if (item.aboutYou) "About you\n${item.text}" else if (item.at == null) item.text else "${whenText(item.at, language)}\n${item.text}".trim()
+            if (item.aboutYou) "About you\n${item.text}" else item.time?.let { "${whenText(it, language, item.repeat)}\n${item.text}".trim() } ?: item.text
         }.toTypedArray()) { _, i -> confirmDelete(all[i]) }
         dialog.show()
     }
@@ -470,7 +470,7 @@ class SettingsActivity : Activity() {
             "• Fun: say “ek joke sunao”, “paheli sunao” or “shayari sunao”. Left alone for half an hour by day, $BUDDY_NAME asks if you want one, and the " +
             "microphone opens for about six seconds. Just say “haan” or “nahin”\n" +
             "• Going on: after the weather or your meetings ask “aur kal?”, after the news, a story or a joke say “ek aur”\n" +
-            "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes” or “note this, buy milk”, then tap Save on the " +
+            "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes”, “roz raat nau baje dawai yaad dilana” or “note this, buy milk”, then tap Save on the " +
             "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
             "• About you: say “mera naam Asha hai” or “yaad rakho, mujhe cricket pasand hai”, then tap Save. $BUDDY_NAME uses it when you chat, on this phone only. " +
             "On a locked phone it uses only your name. Ask “mere baare mein kya yaad hai?”, and delete it with your notes\n" +

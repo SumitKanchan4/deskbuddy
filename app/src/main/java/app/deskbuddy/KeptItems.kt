@@ -16,23 +16,31 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
-/** A reminder for [at] (wall clock ms), or a note if that's null. */
-data class Kept(val id: String, val text: String, val at: Long?) {
+/** A reminder for [at] (wall clock ms), the next time if it [repeat]s, or a note if that's null. */
+data class Kept(val id: String, val text: String, val at: Long?, val repeat: Repeat? = null) {
     /** Something about you rather than a note. The id says so, and also when it was kept. */
     val aboutYou get() = id.startsWith(ABOUT_YOU)
+
+    val time get() = at?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) }
 }
 
 private const val ABOUT_YOU = "me" // no UUID starts with an m
 
-/** How a reminder or note is stored under its id: "1766147400000|दवाई", or "|दूध लाना है" for a note. */
-internal fun stored(text: String, at: Long?) = "${at ?: ""}|$text"
-internal fun kept(id: String, stored: String) = Kept(id, stored.substringAfter('|'), stored.substringBefore('|').toLongOrNull())
+/** How a reminder or note is stored under its id: "1766147400000|दवाई", "1766147400000D|दवाई" every day, or "|दूध लाना है" for a note. */
+internal fun stored(text: String, at: Long?, repeat: Repeat? = null) = "${at ?: ""}${repeat?.name?.first() ?: ""}|$text"
+internal fun kept(id: String, stored: String): Kept {
+    val head = stored.substringBefore('|')
+    val repeat = Repeat.entries.find { head.endsWith(it.name.first()) }
+    return Kept(id, stored.substringAfter('|'), (if (repeat == null) head else head.dropLast(1)).toLongOrNull(), repeat)
+}
 
-/** "Sat 19 Dec, 6:00 PM", with the day always there, so a wrong one is seen on the card. */
-fun whenText(at: LocalDateTime, language: BuddyLanguage): String =
-    DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", if (language == BuddyLanguage.HINDI) Locale.forLanguageTag("hi-IN") else Locale.ENGLISH).format(at)
-
-fun whenText(at: Long, language: BuddyLanguage) = whenText(LocalDateTime.ofInstant(Instant.ofEpochMilli(at), ZoneId.systemDefault()), language)
+/** "Sat 19 Dec, 6:00 PM", with the day always there, so a wrong one is seen on the card. "Every day, 6:00 PM" if it [repeat]s. */
+fun whenText(at: LocalDateTime, language: BuddyLanguage, repeat: Repeat? = null): String =
+    DateTimeFormatter.ofPattern(when (repeat) {
+        null -> "EEE d MMM"
+        Repeat.DAILY -> if (language == BuddyLanguage.HINDI) "'हर रोज़'" else "'Every day'"
+        Repeat.WEEKLY -> if (language == BuddyLanguage.HINDI) "'हर' EEEE" else "'Every' EEEE"
+    } + ", h:mm a", if (language == BuddyLanguage.HINDI) Locale.forLanguageTag("hi-IN") else Locale.ENGLISH).format(at)
 
 /**
  * Your notes and reminders, in the app's private storage: a reminder until it's due, a note until you delete it.
@@ -61,7 +69,7 @@ object KeptItems {
         val id = if (proposal.aboutYou) "$ABOUT_YOU${System.currentTimeMillis()}" else UUID.randomUUID().toString()
         val edit = store(context).edit()
         if (proposal.aboutYou && nameIn(proposal.text) != null) all(context).filter { it.aboutYou && nameIn(it.text) != null }.forEach { edit.remove(it.id) } // you have one name
-        edit.putString(id, stored(proposal.text, at)).apply()
+        edit.putString(id, stored(proposal.text, at, proposal.repeat)).apply()
         catchUp(context)
     }
 
@@ -70,12 +78,19 @@ object KeptItems {
         setAlarm(context)
     }
 
+    /** You've been told of [reminder]: it goes, or waits for its next time. */
+    fun done(context: Context, reminder: Kept) {
+        val next = nextAfter(LocalDateTime.now(), reminder.time ?: return, reminder.repeat ?: return delete(context, reminder.id))
+        store(context).edit().putString(reminder.id, stored(reminder.text, next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), reminder.repeat)).apply()
+        setAlarm(context)
+    }
+
     /**
      * Notifies you of everything that's due, unless Kubo is on the screen to say it, and sets the alarm for the next one.
      * A reminder that can't be shown stays, and Kubo says it when it's next on the screen.
      */
     fun catchUp(context: Context) {
-        if (Buddy.onScreen == null) for (reminder in due(context)) if (notify(context, reminder, silent = false)) delete(context, reminder.id)
+        if (Buddy.onScreen == null) for (reminder in due(context)) if (notify(context, reminder, silent = false)) done(context, reminder)
         setAlarm(context)
     }
 
