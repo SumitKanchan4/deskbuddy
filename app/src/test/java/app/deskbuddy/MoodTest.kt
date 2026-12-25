@@ -132,4 +132,29 @@ class MoodTest {
         assertEquals("12" to "00", clockEyes(LocalTime.of(0, 0), hours24 = false))
         assertEquals("00" to "30", clockEyes(LocalTime.of(0, 30), hours24 = true))
     }
+
+    @Test
+    fun growsHappierAndOnlyGoesBackToUsual() {
+        var points = 0f
+        repeat(5) { points = moreJoy(points) }
+        assertEquals(Joy.GLAD, Joy.of(points))
+        repeat(100) { points = moreJoy(points) }
+        assertEquals(Joy.DELIGHTED, Joy.of(points))
+        val day = 24 * 60 * 60_000L
+        assertEquals(Joy.GLAD, Joy.of(joyLeft(points, day)))
+        assertEquals(Joy.USUAL, Joy.of(joyLeft(points, 3 * day)))
+        assertEquals(Joy.USUAL, Joy.of(joyLeft(points, 20_000 * day))) // years away, and still not sad
+        assertEquals(points, joyLeft(points, -day), 0f) // the clock was set back
+    }
+
+    @Test
+    fun joyShowsOnlyWhereKuboWouldBePlain() {
+        for (joy in listOf(Joy.GLAD, Joy.DELIGHTED)) {
+            assertEquals(Mood.CHEERFUL, baseMood(Signals(hour = 14, joy = joy)))
+            assertEquals(Mood.SLEEPY, baseMood(Signals(hour = 23, joy = joy)))
+            assertEquals(Mood.QUIET, baseMood(Signals(hour = 14, inCall = true, joy = joy)))
+            assertEquals(Antic.entries, anticsFor(joy))
+        }
+        assertEquals(Antic.entries - Antic.DANCE, anticsFor(Joy.USUAL))
+    }
 }

@@ -127,8 +127,8 @@ class Lines(
     /** Said before every greeting. */
     private val salutation: String? = null,
 ) {
-    /** Says hello, by your [name] if Kubo knows it. */
-    fun greeting(hour: Int, name: String? = null): String {
+    /** Says hello, by your [name] if Kubo knows it, and more warmly the more [joy] it has. */
+    fun greeting(hour: Int, name: String? = null, joy: Joy = Joy.USUAL): String {
         val line = when (hour) {
             in 5..11 -> morning
             in 12..16 -> afternoon
@@ -136,7 +136,12 @@ class Lines(
             else -> night
         }
         val hello = if (name == null) salutation else if (salutation == null) "Hi, $name!" else "${salutation.dropLast(1)}, $name जी!"
-        return if (hello == null) line else "$hello$PAUSE$line"
+        val warm = when (joy) {
+            Joy.USUAL -> null
+            Joy.GLAD -> if (salutation == null) "It's nice to see you again!" else "आपसे फिर मिलकर अच्छा लगा!"
+            Joy.DELIGHTED -> if (salutation == null) "Seeing you just made my day!" else "आपको देखकर तो दिल ख़ुश हो गया!"
+        }
+        return listOfNotNull(hello, line, warm).joinToString(PAUSE)
     }
 
     /** Confirms that [proposal] is saved. */

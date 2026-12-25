@@ -1,12 +1,37 @@
 package app.deskbuddy
 
 import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 
 /** Everything Kubo's face can show. */
 enum class Mood { NEUTRAL, CHEERFUL, HAPPY, SURPRISED, SLEEPY, DIZZY, QUIET, FOCUSED, LISTENING, THINKING, SAD, SCARED, ANGRY, ALERT }
 
 /** The small silent things Kubo does by itself when it's left alone, and how long each takes. */
-enum class Antic(val ms: Long) { LOOK_AROUND(4000), FUNNY_FACE(3500), YAWN(3500), PEEK(5500) }
+enum class Antic(val ms: Long) { LOOK_AROUND(4000), FUNNY_FACE(3500), YAWN(3500), PEEK(5500), DANCE(4500) }
+
+/** What Kubo may do now: it dances only when it's glad. */
+fun anticsFor(joy: Joy) = Antic.entries.filter { it != Antic.DANCE || joy != Joy.USUAL }
+
+/**
+ * How happy talking with you has made Kubo. It only ever adds to the usual Kubo: nobody is made to feel bad for being away.
+ * [from] is the points it takes, and [restMs] about how long Kubo waits between antics.
+ */
+enum class Joy(val from: Float, val restMs: Long) { USUAL(0f, 60_000), GLAD(5f, 40_000), DELIGHTED(12f, 25_000);
+    companion object {
+        fun of(points: Float) = entries.last { points >= it.from }
+    }
+}
+
+private const val MOST_JOY = 20f
+private const val A_DAY_MS = 24 * 60 * 60_000f
+
+/** What's left of [points] after [ms]: half of it each day, so after two or three days Kubo is its usual self. */
+fun joyLeft(points: Float, ms: Long) = points * 0.5f.pow(max(ms, 0) / A_DAY_MS)
+
+/** One more point for each time you talk to Kubo. */
+fun moreJoy(points: Float) = min(points + 1, MOST_JOY)
 
 private const val FIRST_MARK = '\uE000'
 
@@ -52,6 +77,7 @@ data class Signals(
     val charging: Boolean = false,
     /** The room has been dark for a while; see [Darkness]. */
     val dark: Boolean = false,
+    val joy: Joy = Joy.USUAL,
 ) {
     /** In the dark on the charger, Kubo's face is a clock. */
     val asClock get() = dark && charging
@@ -84,7 +110,7 @@ fun isNight(hour: Int) = hour >= 22 || hour < 5
 
 /**
  * Kubo's resting mood, before any touch reaction. Earlier rules win:
- * calls and face down hush Kubo, focus comes next, then tiredness, then Do Not Disturb, a meeting or being told to hush, then the time of day.
+ * calls and face down hush Kubo, focus comes next, then tiredness, then Do Not Disturb, a meeting or being told to hush, then the time of day and how happy you made it.
  */
 fun baseMood(s: Signals): Mood = when {
     s.inCall || s.faceDown -> Mood.QUIET
@@ -92,7 +118,7 @@ fun baseMood(s: Signals): Mood = when {
     s.focus == FocusPhase.BREAK -> Mood.CHEERFUL
     isNight(s.hour) || s.batteryPct <= LOW_BATTERY_PCT -> Mood.SLEEPY
     s.dnd || s.meeting || s.hushed -> Mood.QUIET
-    isMorning(s.hour) -> Mood.CHEERFUL
+    isMorning(s.hour) || s.joy != Joy.USUAL -> Mood.CHEERFUL
     else -> Mood.NEUTRAL
 }
 

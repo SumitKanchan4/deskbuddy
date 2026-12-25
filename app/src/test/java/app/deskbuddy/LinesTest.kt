@@ -31,6 +31,11 @@ class LinesTest {
             assertTrue(lines.greeting(h), lines.greeting(h).startsWith("राधे राधे!$PAUSE"))
         }
         for (h in 0..23) assertFalse(Lines.ENGLISH.greeting(h).contains("राधे"))
+        for (lines in all) {
+            val hellos = Joy.entries.map { lines.greeting(8, joy = it) }
+            assertTrue(hellos.toSet().size == 3 && hellos.all { it.startsWith(lines.greeting(8)) })
+        }
+        for (joy in Joy.entries) assertFalse(Lines.ENGLISH.greeting(8, joy = joy).any { Hindi.isHindi("$it") })
     }
 
     @Test
@@ -103,7 +108,7 @@ class LinesTest {
             "(कर|दबा|रहने|सोचने|पकने|आराम) दो|माफ़ करना|बताना|पूछना|\\S+ोगे)(?![\\p{L}\\p{M}])")
         assertTrue(informal.containsMatchIn("चलो, पानी पी लो।") && informal.containsMatchIn("माफ़ करना") && !informal.containsMatchIn("एक, दो, तीन! सुनिए, आप लोग"))
         val said = listOf(Lines.HINDI, Lines.HINGLISH).flatMap { l ->
-            (0..23).flatMap(l::usual) + l.reminder("") + l.reminder("दवाई") + l.saveWord + l.cancelWord + l.focusStart(90) + Treat.entries.map(l.offerTreat)
+            (0..23).flatMap(l::usual) + Joy.entries.map { l.greeting(8, "आशा", it) } + l.reminder("") + l.reminder("दवाई") + l.saveWord + l.cancelWord + l.focusStart(90) + Treat.entries.map(l.offerTreat)
         } + Treat.entries.flatMap { treats(it, BuddyLanguage.HINDI) } + nudges(BuddyLanguage.HINDI) + tales(BuddyLanguage.HINDI).map { it.parts.last().second } +
             listOf(BuddyLanguage.HINDI, BuddyLanguage.HINGLISH).flatMap { examples(it).map { (_, answer) -> answer } }
         for (line in said) { // people in jokes may still say "tum" to each other

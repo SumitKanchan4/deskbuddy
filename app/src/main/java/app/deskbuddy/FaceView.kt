@@ -316,7 +316,8 @@ class FaceView(context: Context) : View(context) {
         open += (wantOpen - open) * k
         val wantSkew = if (antic != Antic.FUNNY_FACE) 0f else if (anticPart < 0.5f) firstSide else -firstSide
         skew += (wantSkew - skew) * k
-        tilt += ((if (mood == Mood.LISTENING) 7f else 10f * wantSkew) - tilt) * k
+        val wantTilt = if (antic == Antic.DANCE) 14f * firstSide * sin(anticPart * 8 * PI.toFloat()) else if (mood == Mood.LISTENING) 7f else 10f * wantSkew
+        tilt += (wantTilt - tilt) * k
         val s = min(width, height)
         val wantSlide = firstSide * when {
             antic != Antic.PEEK || anticPart > 0.8f -> 0f
@@ -358,6 +359,7 @@ class FaceView(context: Context) : View(context) {
         var cx = width / 2f + sin(t / 23f) * s * 0.04f + lookX * s * 0.06f + slide
         var cy = height / 2f + sin(t / 31f) * s * 0.03f + lookY * s * 0.04f
         if (mood == Mood.CHEERFUL) cy += sin(t * 2.2f) * s * 0.012f // a gentle bounce
+        if (antic == Antic.DANCE) cy -= abs(sin(anticPart * 8 * PI.toFloat())) * s * 0.03f
         if (mood == Mood.DIZZY) cx += sin(t * 9f) * s * 0.015f // a wobble
         if (mood == Mood.ALERT) cy -= abs(sin(t * 6f)) * s * 0.025f // little hops
         if (mood == Mood.SCARED) cx += sin(t * 45f) * s * 0.006f // a shiver
@@ -475,7 +477,8 @@ class FaceView(context: Context) : View(context) {
                 c.drawArc(rect, 20f, 140f, false, mouthPaint)
             }
             Mood.CHEERFUL -> {
-                rect.set(cx - s * 0.045f, my - s * 0.045f, cx + s * 0.045f, my + s * 0.015f)
+                val w = s * (0.045f + 0.012f * signals.joy.ordinal) // the happier, the wider
+                rect.set(cx - w, my - w, cx + w, my + w / 3)
                 c.drawArc(rect, 30f, 120f, false, mouthPaint)
             }
             Mood.SURPRISED -> c.drawCircle(cx, my, s * 0.03f, mouthPaint)

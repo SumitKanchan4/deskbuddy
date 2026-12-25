@@ -42,6 +42,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val focusStore: SharedPreferences = context.getSharedPreferences("focus", Context.MODE_PRIVATE)
 
+    private val joyStore: SharedPreferences = context.getSharedPreferences("joy", Context.MODE_PRIVATE)
+
     private var voice: BuddyVoice? = null
     private var ears: Ears? = null
     private var brain: Brain? = null
@@ -92,6 +94,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         override fun run() {
             watchMeetings()
             dressUp()
+            update { copy(joy = Joy.of(joyPoints())) }
             update { copy(dark = darkness.check(lux, SystemClock.uptimeMillis())) }
             refreshFocus(announce = true)
             remindIfDue()
@@ -163,7 +166,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         val news = firstWords
         firstWords = null
         // No hello in the middle of a focus session.
-        opening = news ?: if (hello && lastPhase != FocusPhase.FOCUS) lines.greeting(LocalTime.now().hour, KeptItems.yourName(context)) else null
+        opening = news ?: if (hello && lastPhase != FocusPhase.FOCUS) lines.greeting(LocalTime.now().hour, KeptItems.yourName(context), Joy.of(joyPoints())) else null
         if (news != null) {
             face.react(Mood.HAPPY, 1500)
             face.post { face.show(news) } // once the face has its size
@@ -340,7 +343,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         lastSaid = null
         val danger = dangerIn(text)
         serious = danger != null
-        if (danger != null) invite = Invite.NONE
+        if (danger != null) invite = Invite.NONE else addJoy()
         danger?.let { return answer(if (it == Danger.EMERGENCY) lines.emergency else lines.selfHarm) }
         if (before?.topic == Topic.OFFER && saysNo(text)) {
             invite = Invite.NONE
@@ -645,10 +648,17 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     /** Kubo isn't alone, so it waits a while before it starts something by itself. */
     private fun touched() {
         aloneSince = SystemClock.uptimeMillis()
-        nextAntic = aloneSince + Random.nextLong(60_000, 120_000)
+        nextAntic = aloneSince + rest()
     }
 
-    /** Left alone, Kubo does something small every minute or two, and says something every half hour. */
+    private fun rest() = signals.joy.restMs.let { Random.nextLong(it, it * 2) }
+
+    private fun joyPoints(): Float = joyStore.run { joyLeft(getFloat(KEY_JOY, 0f), System.currentTimeMillis() - getLong(KEY_JOY_AT, 0)) }
+
+    /** You talked to Kubo, which makes it happier for a day or two. Only a number and a time are kept, on this phone. */
+    private fun addJoy() = joyStore.edit().putFloat(KEY_JOY, moreJoy(joyPoints())).putLong(KEY_JOY_AT, System.currentTimeMillis()).apply()
+
+    /** Left alone, Kubo does something small every minute or two, or more often when it's happy, and says something every half hour. */
     private fun keepCompany() {
         val now = SystemClock.uptimeMillis()
         if (now - aloneSince >= TALK_FIRST_MS) {
@@ -659,8 +669,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
             }
             talkFirst()
         } else if (now >= nextAntic) {
-            nextAntic = now + Random.nextLong(60_000, 120_000)
-            val antic = Antic.entries.filter { it != lastAntic }.random()
+            nextAntic = now + rest()
+            val antic = anticsFor(signals.joy).filter { it != lastAntic }.random()
             Log.i(TAG, "plays $antic")
             face.play(antic)
             lastAntic = antic
@@ -853,6 +863,8 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         private const val KEY_WISHED = "wished"
         private const val KEY_WISHED_LOCKED = "wished_locked"
         private const val KEY_NEXT_STARTER = "next_starter"
+        private const val KEY_JOY = "points"
+        private const val KEY_JOY_AT = "at"
         private const val TALK_FIRST_MS = 30 * 60_000L
         private const val IN_A_ROW_MAX = 8
         private const val GO_ON_MS = 2 * 60_000L
