@@ -658,12 +658,13 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
     /** You talked to Kubo, which makes it happier for a day or two. Only a number and a time are kept, on this phone. */
     private fun addJoy() = joyStore.edit().putFloat(KEY_JOY, moreJoy(joyPoints())).putLong(KEY_JOY_AT, System.currentTimeMillis()).apply()
 
-    /** Left alone, Kubo does something small every minute or two, or more often when it's happy, and says something every half hour. */
+    /** Left alone, Kubo does something small every minute or two, or more often when it's happy, and speaks first after the wait chosen in the settings. */
     private fun keepCompany() {
         val now = SystemClock.uptimeMillis()
-        if (now - aloneSince >= TALK_FIRST_MS) {
+        val wait = talkFirstMinutes(context) * 60_000L
+        if (wait > 0 && now - aloneSince >= wait) {
             touched()
-            if (!canTalkFirst(signals) || audio.isMusicActive) { // maybe in another half hour
+            if (!canTalkFirst(signals) || audio.isMusicActive) { // maybe after another wait
                 Log.i(TAG, "doesn't talk first: too early, or something is playing")
                 return
             }
@@ -859,6 +860,12 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         /** Said and shown instead of hello when Kubo next appears. */
         var firstWords: String? = null
 
+        /** How long Kubo waits alone before it speaks first, in minutes, or 0 for never. */
+        fun talkFirstMinutes(context: Context) = context.getSharedPreferences("company", Context.MODE_PRIVATE).getInt(KEY_TALK_FIRST, 30)
+
+        fun setTalkFirstMinutes(context: Context, minutes: Int) =
+            context.getSharedPreferences("company", Context.MODE_PRIVATE).edit().putInt(KEY_TALK_FIRST, minutes).apply()
+
         private const val TAG = "DeskBuddy"
         private const val KEY_FOCUS_STARTED = "started_at"
         private const val KEY_FOCUS_LENGTH = "length_ms"
@@ -868,7 +875,7 @@ class Buddy(private val context: Context, private val dim: (Boolean) -> Unit) : 
         private const val KEY_NEXT_STARTER = "next_starter"
         private const val KEY_JOY = "points"
         private const val KEY_JOY_AT = "at"
-        private const val TALK_FIRST_MS = 30 * 60_000L
+        private const val KEY_TALK_FIRST = "talk_first_min"
         private const val IN_A_ROW_MAX = 8
         private const val GO_ON_MS = 2 * 60_000L
         private const val HERE_MS = 60_000L
