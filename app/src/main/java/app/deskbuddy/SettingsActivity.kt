@@ -6,144 +6,111 @@ import android.app.AlarmManager
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
-import android.widget.Button
-import android.widget.CheckBox
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
-import android.widget.RadioButton
-import android.widget.RadioGroup
-import android.widget.ScrollView
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
 /** Settings for Kubo, both as the app and as the screen saver. Also opens from the gear in Android's screen saver settings. */
 class SettingsActivity : Activity() {
 
-    private lateinit var downloadText: TextView
-    private lateinit var downloadButton: Button
-    private lateinit var status: TextView
-    private lateinit var micButton: Button
-    private lateinit var wakeBox: CheckBox
-    private lateinit var openBox: CheckBox
-    private lateinit var placeButton: Button
-    private lateinit var calendarButton: Button
-    private lateinit var newsKeyButton: Button
-    private lateinit var storiesButton: Button
-    private lateinit var messagesButton: Button
-    private lateinit var peopleButton: Button
-    private lateinit var notifyButton: Button
-    private lateinit var onTimeButton: Button
-    private lateinit var reportButton: Button
+    private lateinit var modelsCard: View
+    private lateinit var models: Row
+    private lateinit var language: Row
+    private lateinit var voice: Row
+    private lateinit var mic: Row
+    private lateinit var wake: Row
+    private lateinit var stayOpen: Row
+    private lateinit var talkFirst: Row
+    private lateinit var place: Row
+    private lateinit var calendar: Row
+    private lateinit var news: Row
+    private lateinit var stories: Row
+    private lateinit var messages: Row
+    private lateinit var people: Row
+    private lateinit var notify: Row
+    private lateinit var onTime: Row
+    private lateinit var thinking: Row
+    private lateinit var report: Row
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val pad = (24 * resources.displayMetrics.density).toInt()
-        status = TextView(this).apply { textSize = 18f }
-        val column = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
-            downloadText = TextView(context).apply { textSize = 18f }
-            addView(downloadText)
-            downloadButton = Button(context).apply {
-                setOnClickListener { if (Models.busy) Models.pause() else explainDownload() }
-            }
-            addView(downloadButton)
-            addView(status)
-            addView(TextView(context).apply {
-                text = "\n$BUDDY_NAME's language:"
-                textSize = 18f
-            })
-            addView(RadioGroup(context).apply {
-                val current = buddyLanguage(context)
-                for (language in BuddyLanguage.entries) addView(RadioButton(context).apply {
-                    id = View.generateViewId()
-                    text = language.label
-                    textSize = 18f
-                    isChecked = language == current
-                    setOnCheckedChangeListener { _, checked -> if (checked) setBuddyLanguage(context, language) }
-                })
-            })
-            micButton = Button(context).apply {
-                text = "Let $BUDDY_NAME hear you"
-                setOnClickListener { explainMic() }
-            }
-            addView(micButton)
-            wakeBox = CheckBox(context).apply {
-                text = "Answer to “Suno $BUDDY_NAME”"
-                textSize = 18f
-                // Turning it on waits for a yes in explainWakePhrase.
-                setOnClickListener { if (isChecked) { isChecked = false; explainWakePhrase() } else setWakePhrase(false) }
-            }
-            addView(wakeBox)
-            openBox = CheckBox(context).apply {
-                text = "Keep listening for a moment after $BUDDY_NAME speaks"
-                textSize = 18f
-                // Turning it on waits for a yes in explainStayOpen.
-                setOnClickListener { if (isChecked) { isChecked = false; explainStayOpen() } else setStaysOpen(false) }
-            }
-            addView(openBox)
-            placeButton = Button(context).apply {
-                text = "Let $BUDDY_NAME know your area"
-                setOnClickListener { explainPlace() }
-            }
-            addView(placeButton)
-            calendarButton = Button(context).apply {
-                text = "Let $BUDDY_NAME see your calendar"
-                setOnClickListener { explainCalendar() }
-            }
-            addView(calendarButton)
-            newsKeyButton = Button(context).apply { setOnClickListener { askNewsKey() } }
-            addView(newsKeyButton)
-            storiesButton = Button(context).apply {
-                text = "Open $BUDDY_NAME's last news stories"
-                setOnClickListener { pickStory() }
-            }
-            addView(storiesButton)
-            messagesButton = Button(context).apply {
-                text = "Let $BUDDY_NAME tell you about messages"
-                setOnClickListener { explainMessages() }
-            }
-            addView(messagesButton)
-            peopleButton = Button(context).apply {
-                text = "Choose your important people"
-                setOnClickListener { pickPeople() }
-            }
-            addView(peopleButton)
-            addView(Button(context).apply {
-                text = "Your reminders and notes"
-                setOnClickListener { showKept() }
-            })
-            notifyButton = Button(context).apply {
-                text = "Let $BUDDY_NAME notify you"
-                setOnClickListener { explainNotifications() }
-            }
-            addView(notifyButton)
-            onTimeButton = Button(context).apply {
-                text = "Let reminders be on time"
-                setOnClickListener { explainExactAlarms() }
-            }
-            addView(onTimeButton)
-            addView(Button(context).apply {
-                text = "Open screen saver settings"
-                setOnClickListener { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
-            })
-            reportButton = Button(context).apply {
-                text = "Report one of $BUDDY_NAME's replies"
-                setOnClickListener { pickReply() }
-            }
-            addView(reportButton)
-            addView(Button(context).apply {
-                text = "Open-source licences"
-                setOnClickListener { startActivity(Intent(context, LicensesActivity::class.java)) }
-            })
+            setPadding(dp(16), dp(40), dp(16), dp(32))
         }
-        // The help text can outgrow small screens. fitsSystemWindows keeps content clear of the status bar now that apps draw edge to edge.
-        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(column) })
+        page.addView(label("$BUDDY_NAME settings", 32f, android.R.color.system_neutral1_50).apply { setPadding(dp(16), 0, dp(16), dp(4)) })
+        page.addView(label("For $BUDDY_NAME in the app and as your screen saver", 15f, android.R.color.system_neutral2_200)
+            .apply { setPadding(dp(16), 0, dp(16), dp(20)) })
+
+        card(page, android.R.color.system_accent1_700).let {
+            modelsCard = it
+            models = Row(it, "") { if (Models.busy) Models.pause() else explainDownload() }
+        }
+        section(page, "Language and voice").let {
+            language = Row(it, "Language") { pickLanguage() }
+            voice = Row(it, "Voice")
+        }
+        section(page, "Listening").let {
+            mic = Row(it, "Microphone") { if (Ears.allowed(this)) openAppSettings() else explainMic() }
+            // Turning these on waits for a yes in their explanation.
+            wake = Row(it, "Answer to “Suno $BUDDY_NAME”", "The microphone stays open while $BUDDY_NAME is on the screen", toggle = true) {
+                if (Ears.wakePhraseOn(this)) setWakePhrase(false) else explainWakePhrase()
+            }
+            stayOpen = Row(it, "Keep listening after $BUDDY_NAME speaks", "For about six seconds, so you can go on talking", toggle = true) {
+                if (Ears.staysOpen(this)) setStaysOpen(false) else explainStayOpen()
+            }
+        }
+        section(page, "When you leave $BUDDY_NAME alone").let {
+            talkFirst = Row(it, "Speaks first") { pickTalkFirst() }
+        }
+        section(page, "Your day").let {
+            place = Row(it, "Weather") { if (Weather.allowed(this)) openAppSettings() else explainPlace() }
+            calendar = Row(it, "Calendar") { if (Meetings.allowed(this)) openAppSettings() else explainCalendar() }
+            news = Row(it, "News") { askNewsKey() }
+            stories = Row(it, "Last news stories", "Open the stories $BUDDY_NAME told you about") { pickStory() }
+        }
+        section(page, "Messages").let {
+            messages = Row(it, "Message alerts") { if (Messages.allowed(this)) openMessageAccess() else explainMessages() }
+            people = Row(it, "Important people") { pickPeople() }
+        }
+        section(page, "Reminders and notes").let {
+            Row(it, "Your reminders and notes", "See or delete what you saved. It stays on this phone.") { showKept() }
+            notify = Row(it, "Notifications") { if (KeptItems.canNotify(this)) openNotificationSettings() else explainNotifications() }
+            onTime = Row(it, "Reminders on time") { if (exactAlarms()) openExactAlarms() else explainExactAlarms() }
+        }
+        section(page, "Screen saver").let {
+            Row(it, "Screen saver settings", "$BUDDY_NAME keeps you company while the phone charges. Choose DeskBuddy there, and set it to start while charging.") {
+                startActivity(Intent(Settings.ACTION_DREAM_SETTINGS))
+            }
+            Row(it, "Night clock", "In a dark room on the charger, $BUDDY_NAME's eyes turn into the time. On a Pixel, Android puts its own clock there instead, " +
+                "until you turn off Low light mode at the bottom of the screen saver settings.")
+        }
+        section(page, "Help and privacy").let {
+            Row(it, "How to play with $BUDDY_NAME", "Touches, words and games $BUDDY_NAME understands") { showHowToPlay() }
+            thinking = Row(it, "Thinking")
+            Row(it, "Internet", "Used only for the weather, the news and the model download.")
+            report = Row(it, "Report one of $BUDDY_NAME's replies", "Opens your email app with only that reply") { pickReply() }
+            Row(it, "Open-source licences", "The software $BUDDY_NAME is made with") { startActivity(Intent(this, LicensesActivity::class.java)) }
+        }
+        // fitsSystemWindows keeps content clear of the status bar now that apps draw edge to edge.
+        setContentView(ScrollView(this).apply {
+            fitsSystemWindows = true
+            setBackgroundColor(getColor(android.R.color.system_neutral1_900))
+            addView(page)
+        })
     }
 
     override fun onResume() {
@@ -153,19 +120,152 @@ class SettingsActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        downloadText.removeCallbacks(followDownload)
+        modelsCard.removeCallbacks(followDownload)
     }
 
     private val followDownload = object : Runnable {
         override fun run() {
             refresh()
-            if (Models.busy) downloadText.postDelayed(this, 1_000)
+            if (Models.busy) modelsCard.postDelayed(this, 1_000)
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         refresh()
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun label(text: String, size: Float, color: Int) = TextView(this).apply {
+        this.text = text
+        textSize = size
+        setTextColor(getColor(color))
+    }
+
+    /** A rounded card in the phone's own colours. Its rows are parted by a thin gap. */
+    private fun card(page: LinearLayout, color: Int = android.R.color.system_neutral1_800) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(getColor(color)) }
+        clipToOutline = true // keeps the rows' ripples inside the round corners
+        dividerDrawable = GradientDrawable().apply { setSize(0, dp(2)); setColor(getColor(android.R.color.system_neutral1_900)) }
+        showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+        page.addView(this)
+    }
+
+    private fun section(page: LinearLayout, heading: String): LinearLayout {
+        page.addView(label(heading, 14f, android.R.color.system_accent1_200).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(16), dp(28), dp(16), dp(10))
+            isAccessibilityHeading = true
+        })
+        return card(page)
+    }
+
+    /** One setting: its name, a line on how it stands, and a switch if it's on or off. Without [onClick] it only informs. */
+    private inner class Row(card: LinearLayout, name: String, note: String = "", toggle: Boolean = false, onClick: (() -> Unit)? = null) {
+        val title = label(name, 17f, android.R.color.system_neutral1_50)
+        val summary = label(note, 14f, android.R.color.system_neutral2_200).apply { setPadding(0, dp(2), 0, 0) }
+        val switch = if (!toggle) null else Switch(this@SettingsActivity).apply {
+            // The whole row is the switch, so a tap anywhere asks first.
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val view = LinearLayout(this@SettingsActivity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(64)
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(title)
+                addView(summary)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            switch?.let {
+                addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    .apply { marginStart = dp(16) })
+                // Its thumb could be dragged over without the row's question, so the row takes its touches.
+                it.setOnTouchListener { s, e -> e.offsetLocation(s.left.toFloat(), s.top.toFloat()); onTouchEvent(e) }
+                accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = Switch::class.java.name
+                        info.isCheckable = true
+                        info.isChecked = it.isChecked
+                    }
+                }
+            }
+            if (onClick != null) {
+                background = getDrawable(TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId)
+                setOnClickListener { onClick() }
+            }
+            card.addView(this)
+        }
+    }
+
+    private fun pickLanguage() {
+        val all = BuddyLanguage.entries
+        AlertDialog.Builder(this)
+            .setTitle("$BUDDY_NAME's language")
+            .setSingleChoiceItems(all.map { it.label }.toTypedArray(), all.indexOf(buddyLanguage(this))) { dialog, i ->
+                setBuddyLanguage(this, all[i])
+                refresh()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun pickTalkFirst() {
+        AlertDialog.Builder(this)
+            .setTitle("When should $BUDDY_NAME speak first?")
+            .setSingleChoiceItems(TALK_FIRST_CHOICES.map(::waitText).toTypedArray(), TALK_FIRST_CHOICES.indexOf(Buddy.talkFirstMinutes(this))) { dialog, i ->
+                Buddy.setTalkFirstMinutes(this, TALK_FIRST_CHOICES[i])
+                refresh()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun waitText(minutes: Int) = when (minutes) {
+        0 -> "Never"
+        60 -> "After an hour alone"
+        else -> "After $minutes minutes alone"
+    }
+
+    /** Everything Kubo understands, behind one row so the settings stay short. */
+    private fun showHowToPlay() {
+        AlertDialog.Builder(this)
+            .setTitle("Playing with $BUDDY_NAME")
+            .setMessage(
+                "• Tap: a smile\n" +
+                    "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “start a ten minute timer”, “stop the timer”, “what time is it?” or " +
+                    "“be quiet”, in English, Hindi or Hinglish" + (if (Brain.installed(this)) ", or just ask something" else "") + "\n" +
+                    "• Weather: ask “how's the weather?” or “will it rain tomorrow?”\n" +
+                    "• News: say “aaj ki news sunao” for Hindi news, or “what's the news?” for Indian news in English\n" +
+                    "• Meetings: ask “meri agli meeting kab hai?” or “kal koi meeting hai?”\n" +
+                    "• Briefs: from 5 in the morning, once the room is lit and you touch, lift or talk to $BUDDY_NAME, it offers the day's weather, meetings, " +
+                    "reminders and news. After 8 in the evening it offers tomorrow's. The microphone then opens for about six seconds, so just say “haan” to hear it. It asks only once, or say “aaj ka brief sunao” at any time\n" +
+                    "• Fun: say “ek joke sunao”, “paheli sunao” or “shayari sunao”. Left alone by day, $BUDDY_NAME asks if you want one, and the " +
+                    "microphone opens for about six seconds. Just say “haan” or “nahin”. How long it waits is under “Speaks first”\n" +
+                    "• Quiz: say “quiz khelo” for five questions, and answer each one aloud. “Pata nahin” gets the answer, “phir se” the question again, “band karo” ends it\n" +
+                    "• Going on: after the weather or your meetings ask “aur kal?”, after the news, a story or a joke say “ek aur”\n" +
+                    "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes”, “roz raat nau baje dawai yaad dilana” or “note this, buy milk”, then tap Save on the " +
+                    "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
+                    "• About you: say “mera naam Asha hai” or “yaad rakho, mujhe cricket pasand hai”, then tap Save. $BUDDY_NAME uses it when you chat, on this phone only. " +
+                    "On a locked phone it uses only your name. Ask “mere baare mein kya yaad hai?”, and delete it with your notes\n" +
+                    "• Birthdays and festivals: say “meri behen Asha ka janmdin paanch March ko hai”, then tap Save. $BUDDY_NAME tells you on the day and in the brief the evening before, " +
+                    "without the name on a locked phone. It also wishes you on the big festivals\n" +
+                    "• Mood: the more you talk and play, the happier $BUDDY_NAME gets, with a wider smile, more tricks, a dance and a warmer hello. After two or three quiet days it's its usual self again\n" +
+                    "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
+                    "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
+                    "• Lay it face down: $BUDDY_NAME hushes\n" +
+                    "• Two-finger tap: start or stop a 25-minute focus session, then a 5-minute break\n\n" +
+                    "$BUDDY_NAME stays quiet during calls, Do Not Disturb and the meetings in your calendar. Ask it something then, and it answers on the screen. " +
+                    "After “be quiet”, talk to $BUDDY_NAME to end the quiet."
+            )
+            .setPositiveButton("Close", null)
+            .show()
     }
 
     /** 3 GB, so it starts only after a yes. */
@@ -190,7 +290,7 @@ class SettingsActivity : Activity() {
             .setTitle("$BUDDY_NAME and the microphone")
             .setMessage(
                 "DeskBuddy uses the microphone so you can talk to $BUDDY_NAME.\n\n" +
-                    "• It opens when you double-tap $BUDDY_NAME's face, and by itself when $BUDDY_NAME asks if you want your brief, or a joke after half an hour alone, and after each question of a quiz you started. It closes when you stop " +
+                    "• It opens when you double-tap $BUDDY_NAME's face, and by itself when $BUDDY_NAME asks if you want your brief, or a joke when you've left it alone, and after each question of a quiz you started. It closes when you stop " +
                     "talking, or after about six seconds of silence. “Suno $BUDDY_NAME” and listening on after $BUDDY_NAME speaks are separate, and off until you turn them on.\n" +
                     "• Your words are turned into text on this phone, kept in memory for a few minutes so you can go on from them, and then forgotten, unless you tap Save " +
                     "on a reminder, a note or something about you. No sound is recorded, and nothing is sent anywhere.\n" +
@@ -267,7 +367,7 @@ class SettingsActivity : Activity() {
 
     /** Everyone brings their own key: Currents doesn't allow one inside an app. */
     private fun askNewsKey() {
-        val pad = (24 * resources.displayMetrics.density).toInt()
+        val pad = dp(24)
         val field = EditText(this).apply {
             hint = "Your Currents key"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -319,10 +419,7 @@ class SettingsActivity : Activity() {
                     "Turn it on in the page that opens next. If Android calls it a restricted setting, open Settings > Apps > DeskBuddy, tap the " +
                     "three dots and allow restricted settings first. You can turn it off on the same page at any time."
             )
-            .setPositiveButton("Continue") { _, _ ->
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-                    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, Messages.component(this).flattenToString()))
-            }
+            .setPositiveButton("Continue") { _, _ -> openMessageAccess() }
             .setNegativeButton("Not now", null)
             .show()
     }
@@ -368,9 +465,7 @@ class SettingsActivity : Activity() {
             .setTitle("Reminders when $BUDDY_NAME isn't on the screen")
             .setMessage("$BUDDY_NAME says your reminders aloud while it's on the screen. The rest of the time it can only reach you with a " +
                 "notification.\n\nThey are only for reminders you saved, never for anything else. Turn them on in the page that opens next.")
-            .setPositiveButton("Continue") { _, _ ->
-                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-            }
+            .setPositiveButton("Continue") { _, _ -> openNotificationSettings() }
             .setNegativeButton("Not now", null)
             .show()
     }
@@ -380,9 +475,7 @@ class SettingsActivity : Activity() {
             .setTitle("Reminders on time")
             .setMessage("To save power, Android may hold back a reminder, sometimes by an hour. If you allow " +
                 "“Alarms & reminders” in the page that opens next, yours come on time.")
-            .setPositiveButton("Continue") { _, _ ->
-                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
-            }
+            .setPositiveButton("Continue") { _, _ -> openExactAlarms() }
             .setNegativeButton("Not now", null)
             .show()
     }
@@ -411,6 +504,19 @@ class SettingsActivity : Activity() {
             .show()
     }
 
+    /** Where permissions that are already given can be taken back. */
+    private fun openAppSettings() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+
+    private fun openMessageAccess() = startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, Messages.component(this).flattenToString()))
+
+    private fun openNotificationSettings() =
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+
+    private fun openExactAlarms() = startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+
+    private fun exactAlarms() = getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
     private fun setWakePhrase(on: Boolean) {
         Ears.setWakePhrase(this, on)
         refresh()
@@ -423,95 +529,69 @@ class SettingsActivity : Activity() {
 
     private fun refresh() {
         val have = Models.have(this)
-        val missing = if (Models.complete(this)) View.GONE else View.VISIBLE
-        downloadText.visibility = missing
-        downloadButton.visibility = missing
-        downloadText.keepScreenOn = Models.busy
-        downloadText.text = when {
-            Models.busy -> "Downloading $BUDDY_NAME's models: %.2f of %.2f GB. Keep this screen open.".format(have / 1e9, Models.total / 1e9)
+        modelsCard.visibility = if (Models.complete(this)) View.GONE else View.VISIBLE
+        modelsCard.keepScreenOn = Models.busy
+        models.title.text = if (Models.busy) "Pause the download" else if (have > 0) "Go on with the download" else "Download $BUDDY_NAME's models"
+        models.summary.text = when {
+            Models.busy -> "%.2f of %.2f GB. Keep this screen open.".format(have / 1e9, Models.total / 1e9)
             else -> Models.problem ?: "$BUDDY_NAME needs its models to speak, hear you and think."
         }
-        downloadButton.text = if (Models.busy) "Pause" else if (have > 0) "Go on with the download" else "Download $BUDDY_NAME's models"
+        language.summary.text = buddyLanguage(this).label
+        voice.summary.text = if (KokoroVoice.installed(this)) "$BUDDY_NAME's own voice, made on this phone"
+            else "Android's voice. $BUDDY_NAME's own voice isn't installed."
+
         val allowed = Ears.allowed(this)
-        micButton.visibility = if (allowed) View.GONE else View.VISIBLE
-        wakeBox.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
-        wakeBox.isChecked = Ears.wakePhraseOn(this)
-        openBox.visibility = wakeBox.visibility
-        openBox.isChecked = Ears.staysOpen(this)
-        val knowsPlace = Weather.allowed(this)
-        placeButton.visibility = if (knowsPlace) View.GONE else View.VISIBLE
-        val seesCalendar = Meetings.allowed(this)
-        calendarButton.visibility = if (seesCalendar) View.GONE else View.VISIBLE
-        val hasNewsKey = News.key(this) != null
-        newsKeyButton.text = if (hasNewsKey) "Change or remove your news key" else "Add your news key"
-        storiesButton.visibility = if (News.last.isEmpty()) View.GONE else View.VISIBLE
+        mic.summary.text = when {
+            !Ears.installed(this) -> "The speech model isn't installed."
+            !allowed -> "Off. Tap to let $BUDDY_NAME hear you. If Android doesn't ask, allow the microphone in Settings > Apps > DeskBuddy > Permissions."
+            Ears.wakePhraseOn(this) -> "On, after a double-tap or “Suno $BUDDY_NAME”. Speech is understood on this phone."
+            else -> "On, after a double-tap. Speech is understood on this phone."
+        }
+        wake.view.visibility = if (allowed && Ears.installed(this)) View.VISIBLE else View.GONE
+        wake.switch?.isChecked = Ears.wakePhraseOn(this)
+        stayOpen.view.visibility = wake.view.visibility
+        stayOpen.switch?.isChecked = Ears.staysOpen(this)
+
+        val wait = Buddy.talkFirstMinutes(this)
+        talkFirst.summary.text = if (wait == 0) "Never. $BUDDY_NAME still plays its little tricks."
+            else "${waitText(wait)}, from 8 in the morning to 10 at night, $BUDDY_NAME offers a joke, a riddle or a verse."
+
+        place.summary.text = if (Weather.allowed(this)) "For your approximate area, from Open-Meteo.com."
+            else "Off. Tap to let $BUDDY_NAME know your area. If Android doesn't ask, allow the location in Settings > Apps > DeskBuddy > Permissions."
+        calendar.summary.text = if (Meetings.allowed(this)) "$BUDDY_NAME reads your meetings, and keeps quiet during those shorter than eight hours. " +
+                "“Suno $BUDDY_NAME” rests then too, so double-tap instead."
+            else "Off. Tap to let $BUDDY_NAME see your calendar. If Android doesn't ask, allow the calendar in Settings > Apps > DeskBuddy > Permissions."
+        news.summary.text = if (News.key(this) != null) "Three headlines from Indian publishers through Currents, looked up when you ask. Tap to change or remove your key."
+            else "Off. Tap to add your own free key."
+        stories.view.visibility = if (News.last.isEmpty()) View.GONE else View.VISIBLE
+
         val seesMessages = Messages.allowed(this)
-        messagesButton.visibility = if (seesMessages) View.GONE else View.VISIBLE
-        peopleButton.visibility = if (seesMessages) View.VISIBLE else View.GONE
-        notifyButton.visibility = if (KeptItems.canNotify(this)) View.GONE else View.VISIBLE
-        onTimeButton.visibility = if (getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) View.GONE else View.VISIBLE
+        val chosen = Messages.people(this).size
+        messages.summary.text = when {
+            !seesMessages -> "Off. Tap to let $BUDDY_NAME tell you when someone important writes."
+            chosen == 0 -> "On, but you haven't chosen anyone yet."
+            else -> "$BUDDY_NAME tells you when one of your important people writes. Ask “message kiska hai?” or “message kya hai?” within ten minutes to hear more. " +
+                "Aloud from 8 in the morning to 10 at night, else only on the screen."
+        }
+        people.view.visibility = if (seesMessages) View.VISIBLE else View.GONE
+        people.summary.text = if (chosen == 0) "Nobody chosen yet" else if (chosen == 1) "1 person" else "$chosen people"
+
+        notify.summary.text = if (KeptItems.canNotify(this)) "On, only for reminders you saved"
+            else "Off. Tap so reminders reach you when $BUDDY_NAME isn't on the screen."
+        onTime.summary.text = if (exactAlarms()) "On. Your reminders come on time."
+            else "Off. Android may hold back a reminder, sometimes by an hour."
+
         val thinks = Brain.installed(this)
-        reportButton.visibility = if (thinks) View.VISIBLE else View.GONE
-        status.text = "$BUDDY_NAME lives in two places, and these settings are for both:\n" +
-            "• The app: open DeskBuddy and play, on the charger or off it.\n" +
-            "• The screen saver: $BUDDY_NAME keeps you company while the phone charges. Choose DeskBuddy in screen saver settings, " +
-            "and set it to start while charging.\n" +
-            "• The clock: in a dark room on the charger, $BUDDY_NAME's eyes turn into the time. On a Pixel, Android puts its own clock there instead, until you " +
-            "turn off Low light mode at the bottom of the screen saver settings.\n\n" +
-            "Playing with $BUDDY_NAME:\n" +
-            "• Tap: a smile\n" +
-            "• Double-tap: talk to $BUDDY_NAME. Say “start a focus timer”, “start a ten minute timer”, “stop the timer”, “what time is it?” or " +
-            "“be quiet”, in English, Hindi or Hinglish" + (if (thinks) ", or just ask something" else "") + "\n" +
-            "• Weather: ask “how's the weather?” or “will it rain tomorrow?”\n" +
-            "• News: say “aaj ki news sunao” for Hindi news, or “what's the news?” for Indian news in English\n" +
-            "• Meetings: ask “meri agli meeting kab hai?” or “kal koi meeting hai?”\n" +
-            "• Briefs: from 5 in the morning, once the room is lit and you touch, lift or talk to $BUDDY_NAME, it offers the day's weather, meetings, " +
-            "reminders and news. After 8 in the evening it offers tomorrow's. The microphone then opens for about six seconds, so just say “haan” to hear it. It asks only once, or say “aaj ka brief sunao” at any time\n" +
-            "• Fun: say “ek joke sunao”, “paheli sunao” or “shayari sunao”. Left alone for half an hour by day, $BUDDY_NAME asks if you want one, and the " +
-            "microphone opens for about six seconds. Just say “haan” or “nahin”\n" +
-            "• Quiz: say “quiz khelo” for five questions, and answer each one aloud. “Pata nahin” gets the answer, “phir se” the question again, “band karo” ends it\n" +
-            "• Going on: after the weather or your meetings ask “aur kal?”, after the news, a story or a joke say “ek aur”\n" +
-            "• Reminders and notes: say “remind me at six to call mom”, “remind me in twenty minutes”, “roz raat nau baje dawai yaad dilana” or “note this, buy milk”, then tap Save on the " +
-            "card. On a locked phone that takes your fingerprint or PIN. They stay on this phone\n" +
-            "• About you: say “mera naam Asha hai” or “yaad rakho, mujhe cricket pasand hai”, then tap Save. $BUDDY_NAME uses it when you chat, on this phone only. " +
-            "On a locked phone it uses only your name. Ask “mere baare mein kya yaad hai?”, and delete it with your notes\n" +
-            "• Birthdays and festivals: say “meri behen Asha ka janmdin paanch March ko hai”, then tap Save. $BUDDY_NAME tells you on the day and in the brief the evening before, " +
-            "without the name on a locked phone. It also wishes you on the big festivals\n" +
-            "• Mood: the more you talk and play, the happier $BUDDY_NAME gets, with a wider smile, more tricks, a dance and a warmer hello. After two or three quiet days it's its usual self again\n" +
-            "• Drag: $BUDDY_NAME's eyes follow your finger\n" +
-            "• Shake the phone: $BUDDY_NAME gets dizzy\n" +
-            "• Lay it face down: $BUDDY_NAME hushes\n" +
-            "• Two-finger tap: start or stop a 25-minute focus session, then a 5-minute break\n\n" +
-            "$BUDDY_NAME stays quiet during calls, Do Not Disturb and the meetings in your calendar. Ask it something then, and it answers on the screen. After “be quiet”, talk to $BUDDY_NAME to end the quiet.\n\n" +
-            "Voice: " + (if (KokoroVoice.installed(this)) "$BUDDY_NAME's own voice, made on this phone.\n"
-            else "Android's voice ($BUDDY_NAME's own voice isn't installed).\n") +
-            "Listening: " + when {
-                !Ears.installed(this) -> "the speech model isn't installed.\n"
-                !allowed -> "off. Use the button below to turn it on. If Android doesn't ask, allow the " +
-                    "microphone in Settings > Apps > DeskBuddy > Permissions.\n"
-                Ears.wakePhraseOn(this) -> "on, after a double-tap or “Suno $BUDDY_NAME”. Speech is understood on this phone.\n"
-                else -> "on, after a double-tap. Speech is understood on this phone.\n"
-            } +
-            "Weather: " + (if (knowsPlace) "for your approximate area, from Open-Meteo.com.\n"
-            else "off. Use the button below to turn it on. If Android doesn't ask, allow the location in Settings > Apps > DeskBuddy > Permissions.\n") +
-            "Calendar: " + (if (seesCalendar) "$BUDDY_NAME reads your meetings, and keeps quiet during those shorter than eight hours. “Suno $BUDDY_NAME” rests then too, " +
-                "so double-tap instead.\n"
-            else "off. Use the button below to turn it on. If Android doesn't ask, allow the calendar in Settings > Apps > DeskBuddy > Permissions.\n") +
-            "News: " + (if (hasNewsKey) "three headlines from Indian publishers through Currents, looked up when you ask.\n"
-            else "off. Use the button below to add your own free key.\n") +
-            "Messages: " + when {
-                !seesMessages -> "off. Use the button below to let $BUDDY_NAME tell you about messages.\n"
-                Messages.people(this).isEmpty() -> "on, but you haven't chosen anyone yet. Use the button below.\n"
-                else -> "$BUDDY_NAME tells you when one of your important people writes. Ask “message kiska hai?” or “message kya hai?” within ten minutes to hear more. Aloud from 8 in the morning to 10 at night, else only on the " +
-                    "screen. Android's settings for notification access turn it off.\n"
-            } +
-            "Internet: used only for the weather, the news and the model download.\n" +
-            "Thinking: " + if (thinks) "an AI model on this phone (Gemma). Its answers can be wrong, so check anything important.\n"
-            else "the AI model isn't installed, so $BUDDY_NAME knows only the commands above.\n"
+        thinking.summary.text = if (thinks) "An AI model on this phone (Gemma). Its answers can be wrong, so check anything important."
+            else "The AI model isn't installed, so $BUDDY_NAME knows only its commands."
+        report.view.visibility = if (thinks) View.VISIBLE else View.GONE
     }
 
     private companion object {
         /** Where reports go. Public, so never a personal address. Must be set before any release. */
         const val REPORT_EMAIL = ""
+
+        /** Minutes alone before Kubo speaks first; 0 is never. */
+        val TALK_FIRST_CHOICES = listOf(0, 15, 30, 60)
     }
 }
